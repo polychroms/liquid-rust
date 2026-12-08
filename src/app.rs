@@ -1087,22 +1087,22 @@ impl LiquidApp {
             hyperlink,
         ) = if dark_mode {
             (
-                egui::Color32::from_rgba_unmultiplied(12, 18, 28, 178),
-                egui::Color32::from_rgba_unmultiplied(14, 20, 32, 208),
-                egui::Color32::from_rgba_unmultiplied(7, 11, 18, 196),
-                egui::Color32::from_rgba_unmultiplied(20, 28, 44, 150),
-                egui::Color32::from_rgba_unmultiplied(8, 12, 20, 210),
-                egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(255, 255, 255, 34)),
-                egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(92, 204, 255, 165)),
-                egui::Color32::from_rgba_unmultiplied(28, 134, 224, 220),
-                egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(120, 216, 255, 220)),
-                egui::Color32::from_rgba_unmultiplied(18, 26, 40, 155),
+                egui::Color32::from_rgba_premultiplied(11, 17, 28, 178),
+                egui::Color32::from_rgba_premultiplied(12, 18, 30, 224),
+                egui::Color32::from_rgba_premultiplied(7, 11, 19, 168),
+                egui::Color32::from_rgba_premultiplied(16, 24, 38, 112),
+                egui::Color32::from_rgba_premultiplied(8, 12, 20, 200),
+                egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_premultiplied(72, 92, 122, 82)),
+                egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_premultiplied(104, 194, 248, 180)),
+                egui::Color32::from_rgba_premultiplied(26, 126, 222, 218),
+                egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_premultiplied(138, 220, 255, 220)),
+                egui::Color32::from_rgba_premultiplied(16, 24, 38, 128),
                 egui::Color32::from_rgb(220, 230, 244),
-                egui::Color32::from_rgba_unmultiplied(28, 38, 58, 165),
-                egui::Color32::from_rgba_unmultiplied(22, 31, 48, 145),
+                egui::Color32::from_rgba_premultiplied(24, 34, 52, 126),
+                egui::Color32::from_rgba_premultiplied(18, 26, 42, 110),
                 egui::Color32::from_rgb(234, 241, 252),
-                egui::Color32::from_rgba_unmultiplied(42, 58, 86, 195),
-                egui::Color32::from_rgba_unmultiplied(34, 48, 72, 180),
+                egui::Color32::from_rgba_premultiplied(40, 56, 84, 164),
+                egui::Color32::from_rgba_premultiplied(32, 46, 70, 148),
                 egui::Color32::from_rgb(250, 253, 255),
                 egui::Color32::from_rgb(96, 204, 255),
             )
@@ -1113,7 +1113,7 @@ impl LiquidApp {
                 egui::Color32::from_rgba_unmultiplied(226, 234, 246, 205),
                 egui::Color32::from_rgba_unmultiplied(234, 241, 250, 175),
                 egui::Color32::from_rgba_unmultiplied(228, 235, 246, 220),
-                egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(255, 255, 255, 190)),
+                egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(28, 56, 96, 48)),
                 egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(32, 130, 224, 180)),
                 egui::Color32::from_rgba_unmultiplied(24, 118, 214, 230),
                 egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(76, 178, 255, 220)),
@@ -1139,92 +1139,124 @@ impl LiquidApp {
         visuals.widgets.noninteractive.bg_fill = nonint_bg;
         visuals.widgets.noninteractive.bg_stroke = border_subtle;
         visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, nonint_fg);
-        visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::same(10);
+        visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::same(11);
 
         visuals.widgets.inactive.bg_fill = inact_bg;
         visuals.widgets.inactive.weak_bg_fill = inact_weak;
         visuals.widgets.inactive.bg_stroke = border_subtle;
         visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, inact_fg);
-        visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(10);
+        visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(11);
 
         visuals.widgets.hovered.bg_fill = hov_bg;
         visuals.widgets.hovered.weak_bg_fill = hov_weak;
         visuals.widgets.hovered.bg_stroke = border_hover;
         visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0_f32, hov_fg);
-        visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(10);
+        visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(11);
 
         visuals.widgets.active.bg_fill = accent_fill;
         visuals.widgets.active.weak_bg_fill = accent_fill;
         visuals.widgets.active.bg_stroke = accent_stroke;
         visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::WHITE);
-        visuals.widgets.active.corner_radius = egui::CornerRadius::same(10);
+        visuals.widgets.active.corner_radius = egui::CornerRadius::same(11);
 
+        visuals.widgets.open.bg_fill = hov_bg;
+        visuals.widgets.open.weak_bg_fill = hov_weak;
+        visuals.widgets.open.bg_stroke = accent_stroke;
+        visuals.widgets.open.fg_stroke = egui::Stroke::new(1.0_f32, hov_fg);
+        visuals.widgets.open.corner_radius = egui::CornerRadius::same(11);
+
+        visuals.slider_trailing_fill = true;
+        visuals.handle_shape = egui::style::HandleShape::Circle;
         visuals.selection.bg_fill = accent_fill;
         visuals.selection.stroke = accent_stroke;
-        visuals.window_corner_radius = egui::CornerRadius::same(18);
-        visuals.window_stroke = border_subtle;
+        visuals.window_corner_radius = egui::CornerRadius::same(20);
+        visuals.menu_corner_radius = egui::CornerRadius::same(14);
+        visuals.window_stroke = egui::Stroke::new(
+            1.0_f32,
+            if dark_mode {
+                egui::Color32::from_rgba_premultiplied(92, 122, 160, 110)
+            } else {
+                egui::Color32::from_rgba_unmultiplied(28, 56, 96, 52)
+            },
+        );
         visuals.window_shadow = egui::epaint::Shadow {
-            offset: [0, 8],
-            blur: 24,
+            offset: [0, 10],
+            blur: 28,
             spread: 0,
-            color: egui::Color32::from_rgba_unmultiplied(0, 0, 0, if dark_mode { 110 } else { 36 }),
+            color: egui::Color32::from_rgba_unmultiplied(0, 0, 0, if dark_mode { 118 } else { 38 }),
         };
         visuals.popup_shadow = visuals.window_shadow;
 
         let mut style = (*ctx.style()).clone();
-        style.spacing.item_spacing = egui::vec2(7.0, 5.5);
-        style.spacing.button_padding = egui::vec2(8.0, 4.5);
-        style.spacing.window_margin = egui::Margin::same(10);
+        style.spacing.item_spacing = egui::vec2(6.5, 5.5);
+        style.spacing.button_padding = egui::vec2(8.0, 4.0);
+        style.spacing.window_margin = egui::Margin::same(12);
+        style.spacing.scroll = egui::style::ScrollStyle::floating();
         style.visuals = visuals;
         ctx.set_style(style);
     }
 
-    fn glass_panel_frame(dark_mode: bool, corner_radius: u8, has_gl_backdrop: bool) -> egui::Frame {
+    fn paint_top_specular(
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        inset_x: f32,
+        color: egui::Color32,
+    ) {
+        if rect.width() > inset_x * 2.0 + 4.0 {
+            let y = rect.min.y + 1.0;
+            painter.line_segment(
+                [
+                    egui::pos2(rect.min.x + inset_x, y),
+                    egui::pos2(rect.max.x - inset_x, y),
+                ],
+                egui::Stroke::new(1.0_f32, color),
+            );
+        }
+    }
+
+    fn glass_shadow(dark_mode: bool) -> egui::epaint::Shadow {
+        egui::epaint::Shadow {
+            offset: [0, if dark_mode { 8 } else { 5 }],
+            blur: if dark_mode { 22 } else { 18 },
+            spread: 0,
+            color: egui::Color32::from_rgba_unmultiplied(
+                if dark_mode { 0 } else { 18 },
+                if dark_mode { 0 } else { 38 },
+                if dark_mode { 0 } else { 72 },
+                if dark_mode { 92 } else { 30 },
+            ),
+        }
+    }
+
+    fn glass_panel_frame(
+        dark_mode: bool,
+        corner_radius: u8,
+        margin: egui::Margin,
+        has_gl_backdrop: bool,
+    ) -> egui::Frame {
         if has_gl_backdrop {
             egui::Frame::NONE
                 .fill(egui::Color32::TRANSPARENT)
                 .stroke(egui::Stroke::NONE)
                 .corner_radius(egui::CornerRadius::same(corner_radius))
-                .inner_margin(egui::Margin::symmetric(12, 8))
-                .shadow(egui::epaint::Shadow {
-                    offset: [0, 6],
-                    blur: 18,
-                    spread: 0,
-                    color: egui::Color32::from_rgba_unmultiplied(
-                        0,
-                        0,
-                        0,
-                        if dark_mode { 95 } else { 32 },
-                    ),
-                })
+                .inner_margin(margin)
         } else {
             egui::Frame::NONE
                 .fill(if dark_mode {
-                    egui::Color32::from_rgba_unmultiplied(15, 22, 34, 218)
+                    egui::Color32::from_rgba_unmultiplied(13, 20, 33, 214)
                 } else {
-                    egui::Color32::from_rgba_unmultiplied(245, 249, 255, 232)
+                    egui::Color32::from_rgba_unmultiplied(245, 249, 255, 228)
                 })
                 .stroke(egui::Stroke::new(
                     1.0_f32,
                     if dark_mode {
-                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 44)
+                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 48)
                     } else {
-                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 210)
+                        egui::Color32::from_rgba_unmultiplied(28, 54, 92, 34)
                     },
                 ))
                 .corner_radius(egui::CornerRadius::same(corner_radius))
-                .inner_margin(egui::Margin::symmetric(12, 8))
-                .shadow(egui::epaint::Shadow {
-                    offset: [0, 6],
-                    blur: 18,
-                    spread: 0,
-                    color: egui::Color32::from_rgba_unmultiplied(
-                        0,
-                        0,
-                        0,
-                        if dark_mode { 95 } else { 32 },
-                    ),
-                })
+                .inner_margin(margin)
         }
     }
 
@@ -1234,59 +1266,77 @@ impl LiquidApp {
             .is_some_and(|layer| layer.order != egui::Order::Background)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn show_glass_area<R>(
         area: egui::Area,
         ctx: &egui::Context,
         dark_mode: bool,
         corner_radius: u8,
+        margin: egui::Margin,
         gl_renderer: Arc<Mutex<Option<GlRenderer>>>,
         use_gl_backdrop: bool,
         is_active: bool,
         add_contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<R> {
-        area.show(ctx, |ui| {
-            let slot = ui.painter().add(egui::Shape::Noop);
-            let frame = Self::glass_panel_frame(dark_mode, corner_radius, use_gl_backdrop);
-            let inner = frame.show(ui, add_contents);
-            let rect = inner.response.rect;
-            ui.interact(rect, ui.id().with("glass_block"), egui::Sense::click_and_drag());
-            if use_gl_backdrop {
-                let renderer_arc = gl_renderer;
-                let radius_pts = corner_radius as f32;
-                let callback = egui_glow::CallbackFn::new(move |info, painter| {
-                    if let Ok(guard) = renderer_arc.lock() {
-                        if let Some(ref renderer) = *guard {
-                            let vp = info.viewport_in_pixels();
-                            let screen_px = [
-                                info.screen_size_px[0] as i32,
-                                info.screen_size_px[1] as i32,
-                            ];
-                            renderer.render_glass_panel(
-                                painter.gl(),
-                                [
-                                    vp.left_px as f32,
-                                    vp.from_bottom_px as f32,
-                                    vp.width_px as f32,
-                                    vp.height_px as f32,
-                                ],
-                                screen_px,
-                                radius_pts * info.pixels_per_point,
-                                !dark_mode,
-                                is_active,
-                            );
-                        }
-                    }
-                });
+        area.interactable(true)
+            .movable(false)
+            .sense(egui::Sense::click_and_drag())
+            .show(ctx, |ui| {
+                // Paint shadow below the frosted GL backdrop so it radiates outward cleanly without darkening the glass interior.
+                let shadow_slot = ui.painter().add(egui::Shape::Noop);
+                let glass_slot = ui.painter().add(egui::Shape::Noop);
+                let frame = Self::glass_panel_frame(dark_mode, corner_radius, margin, use_gl_backdrop);
+                let inner = frame.show(ui, add_contents);
+                let rect = inner.response.rect;
+                let radius = egui::CornerRadius::same(corner_radius);
                 ui.painter().set(
-                    slot,
-                    egui::Shape::Callback(egui::PaintCallback {
-                        rect,
-                        callback: Arc::new(callback),
-                    }),
+                    shadow_slot,
+                    egui::Shape::Rect(Self::glass_shadow(dark_mode).as_shape(rect, radius)),
                 );
-            }
-            inner.inner
-        })
+                if use_gl_backdrop {
+                    let renderer_arc = gl_renderer;
+                    let radius_pts = corner_radius as f32;
+                    let callback = egui_glow::CallbackFn::new(move |info, painter| {
+                        if let Ok(guard) = renderer_arc.lock() {
+                            if let Some(ref renderer) = *guard {
+                                let vp = info.viewport_in_pixels();
+                                renderer.render_glass_panel(
+                                    painter.gl(),
+                                    [
+                                        vp.left_px as f32,
+                                        vp.from_bottom_px as f32,
+                                        vp.width_px as f32,
+                                        vp.height_px as f32,
+                                    ],
+                                    radius_pts * info.pixels_per_point,
+                                    !dark_mode,
+                                    is_active,
+                                );
+                            }
+                        }
+                    });
+                    ui.painter().set(
+                        glass_slot,
+                        egui::Shape::Callback(egui::PaintCallback {
+                            rect,
+                            callback: Arc::new(callback),
+                        }),
+                    );
+                } else {
+                    Self::paint_top_specular(
+                        ui.painter(),
+                        rect,
+                        (corner_radius as f32 * 0.72).max(8.0),
+                        egui::Color32::from_rgba_unmultiplied(
+                            255,
+                            255,
+                            255,
+                            if dark_mode { 76 } else { 220 },
+                        ),
+                    );
+                }
+                inner.inner
+            })
     }
 
     fn dir_to_angles(dir: Vec3) -> (f32, f32) {
@@ -4541,40 +4591,86 @@ impl LiquidApp {
 
         let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click());
         if ui.is_rect_visible(rect) {
+            let dark = ui.visuals().dark_mode;
+            let hovered = response.hovered();
+            let pressed = response.is_pointer_button_down_on();
             let visuals = ui.style().interact_selectable(&response, selected);
-            let bg = if selected {
-                egui::Color32::from_rgb(20, 110, 200)
+            let radius = egui::CornerRadius::same(11);
+            let (bg, stroke, fg, sheen_col) = if selected {
+                if dark {
+                    (
+                        egui::Color32::from_rgba_premultiplied(
+                            if pressed { 22 } else { 28 },
+                            if pressed { 114 } else { 132 },
+                            if pressed { 208 } else { 226 },
+                            if pressed { 235 } else { 214 },
+                        ),
+                        egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_premultiplied(136, 218, 255, 200)),
+                        egui::Color32::WHITE,
+                        egui::Color32::from_rgba_premultiplied(165, 224, 255, 130),
+                    )
+                } else {
+                    (
+                        egui::Color32::from_rgba_unmultiplied(20, 118, 222, if pressed { 242 } else { 224 }),
+                        egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(116, 198, 255, 220)),
+                        egui::Color32::WHITE,
+                        egui::Color32::from_rgba_premultiplied(185, 225, 255, 140),
+                    )
+                }
+            } else if dark {
+                (
+                    if pressed {
+                        egui::Color32::from_rgba_premultiplied(52, 74, 108, 168)
+                    } else if hovered {
+                        egui::Color32::from_rgba_premultiplied(40, 58, 86, 148)
+                    } else {
+                        egui::Color32::from_rgba_premultiplied(24, 34, 52, 116)
+                    },
+                    egui::Stroke::new(
+                        1.0_f32,
+                        if hovered {
+                            egui::Color32::from_rgba_premultiplied(102, 190, 246, 165)
+                        } else {
+                            egui::Color32::from_rgba_premultiplied(76, 98, 128, 88)
+                        },
+                    ),
+                    visuals.fg_stroke.color,
+                    if hovered {
+                        egui::Color32::from_rgba_premultiplied(128, 172, 215, 92)
+                    } else {
+                        egui::Color32::from_rgba_premultiplied(88, 112, 145, 58)
+                    },
+                )
             } else {
-                visuals.bg_fill
-            };
-            let stroke = if selected {
-                egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(88, 184, 255))
-            } else {
-                visuals.bg_stroke
-            };
-            let fg = if selected {
-                egui::Color32::WHITE
-            } else {
-                visuals.fg_stroke.color
+                let a = if pressed { 220 } else if hovered { 205 } else { 150 };
+                (
+                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, a),
+                    egui::Stroke::new(
+                        1.0_f32,
+                        if hovered {
+                            egui::Color32::from_rgba_unmultiplied(24, 124, 222, 150)
+                        } else {
+                            egui::Color32::from_rgba_unmultiplied(28, 54, 92, 34)
+                        },
+                    ),
+                    visuals.fg_stroke.color,
+                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 220),
+                )
             };
 
             let p = ui.painter();
-            p.rect(
-                rect,
-                visuals.corner_radius,
-                bg,
-                stroke,
-                egui::StrokeKind::Inside,
-            );
+            let draw_rect = if pressed { rect.shrink(0.5) } else { rect };
+            p.rect(draw_rect, radius, bg, stroke, egui::StrokeKind::Inside);
+            Self::paint_top_specular(p, draw_rect, 7.0, sheen_col);
 
             let content_w = icon_w + gap + text_w;
-            let start_x = rect.center().x - content_w * 0.5;
-            let icon_center = egui::pos2(start_x + icon_w * 0.5, rect.center().y);
+            let start_x = draw_rect.center().x - content_w * 0.5;
+            let icon_center = egui::pos2(start_x + icon_w * 0.5, draw_rect.center().y);
             Self::paint_icon(p, icon_center, icon, fg);
 
             if !label.is_empty() {
                 p.text(
-                    egui::pos2(start_x + icon_w + gap, rect.center().y),
+                    egui::pos2(start_x + icon_w + gap, draw_rect.center().y),
                     egui::Align2::LEFT_CENTER,
                     label,
                     font_id,
@@ -4592,41 +4688,70 @@ impl LiquidApp {
         selected: bool,
         width: f32,
     ) -> egui::Response {
-        let font_id = egui::FontId::proportional(11.5);
+        let font_id = egui::FontId::proportional(11.3);
         let tc = ui.visuals().text_color();
         let galley = ui.fonts(|f| f.layout_no_wrap(label.to_string(), font_id.clone(), tc));
         let text_w = galley.size().x;
-        let icon_w = 11.5;
-        let gap = 4.0;
+        let icon_w = 11.0;
+        let gap = 3.5;
         let desired = egui::vec2(width, 26.0);
 
         let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click());
         if ui.is_rect_visible(rect) {
-            let visuals = ui.style().interact_selectable(&response, selected);
-            let bg = if selected {
-                egui::Color32::from_rgb(20, 110, 200)
+            let dark = ui.visuals().dark_mode;
+            let hovered = response.hovered();
+            let radius = egui::CornerRadius::same(10);
+            let (bg, stroke, fg, sheen_col) = if selected {
+                if dark {
+                    (
+                        egui::Color32::from_rgba_premultiplied(32, 138, 232, 206),
+                        egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_premultiplied(154, 224, 255, 195)),
+                        egui::Color32::WHITE,
+                        Some(egui::Color32::from_rgba_premultiplied(185, 232, 255, 145)),
+                    )
+                } else {
+                    (
+                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 238),
+                        egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(30, 130, 226, 95)),
+                        egui::Color32::from_rgb(10, 72, 158),
+                        Some(egui::Color32::from_rgba_unmultiplied(255, 255, 255, 245)),
+                    )
+                }
+            } else if hovered {
+                (
+                    if dark {
+                        egui::Color32::from_rgba_premultiplied(36, 50, 74, 108)
+                    } else {
+                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 128)
+                    },
+                    egui::Stroke::NONE,
+                    if dark {
+                        egui::Color32::from_rgb(236, 244, 255)
+                    } else {
+                        egui::Color32::from_rgb(16, 30, 50)
+                    },
+                    None,
+                )
             } else {
-                visuals.bg_fill
-            };
-            let stroke = if selected {
-                egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(88, 184, 255))
-            } else {
-                visuals.bg_stroke
-            };
-            let fg = if selected {
-                egui::Color32::WHITE
-            } else {
-                visuals.fg_stroke.color
+                (
+                    egui::Color32::TRANSPARENT,
+                    egui::Stroke::NONE,
+                    if dark {
+                        egui::Color32::from_rgb(184, 202, 226)
+                    } else {
+                        egui::Color32::from_rgb(56, 74, 100)
+                    },
+                    None,
+                )
             };
 
             let p = ui.painter();
-            p.rect(
-                rect,
-                visuals.corner_radius,
-                bg,
-                stroke,
-                egui::StrokeKind::Inside,
-            );
+            if bg != egui::Color32::TRANSPARENT {
+                p.rect(rect, radius, bg, stroke, egui::StrokeKind::Inside);
+                if let Some(sc) = sheen_col {
+                    Self::paint_top_specular(p, rect, 6.5, sc);
+                }
+            }
 
             let content_w = icon_w + gap + text_w;
             let start_x = rect.center().x - content_w * 0.5;
@@ -4646,23 +4771,33 @@ impl LiquidApp {
     fn draw_telemetry_pill(ui: &mut egui::Ui, text: String, color: egui::Color32) {
         let dark = ui.visuals().dark_mode;
         let fill = if dark {
-            egui::Color32::from_rgb(15, 21, 33)
+            egui::Color32::from_rgba_premultiplied(8, 14, 24, 132)
         } else {
-            egui::Color32::from_rgb(230, 236, 245)
+            egui::Color32::from_rgba_unmultiplied(255, 255, 255, 154)
         };
         let stroke_col = if dark {
-            egui::Color32::from_rgb(33, 45, 67)
+            egui::Color32::from_rgba_premultiplied(64, 84, 114, 76)
         } else {
-            egui::Color32::from_rgb(194, 206, 224)
+            egui::Color32::from_rgba_unmultiplied(28, 54, 92, 28)
         };
-        egui::Frame::NONE
+        let resp = egui::Frame::NONE
             .fill(fill)
             .stroke(egui::Stroke::new(1.0_f32, stroke_col))
-            .corner_radius(egui::CornerRadius::same(5))
+            .corner_radius(egui::CornerRadius::same(11))
             .inner_margin(egui::Margin::symmetric(8, 3))
             .show(ui, |ui| {
-                ui.label(egui::RichText::new(text).monospace().size(11.5).color(color));
+                ui.label(egui::RichText::new(text).monospace().size(11.1).color(color));
             });
+        Self::paint_top_specular(
+            ui.painter(),
+            resp.response.rect,
+            7.0,
+            if dark {
+                egui::Color32::from_rgba_premultiplied(82, 108, 140, 48)
+            } else {
+                egui::Color32::from_rgba_unmultiplied(255, 255, 255, 200)
+            },
+        );
     }
 
     fn section_card<R>(
@@ -4671,25 +4806,26 @@ impl LiquidApp {
         add_contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> R {
         let dark = ui.visuals().dark_mode;
+        // Use literal premultiplied sRGB in dark mode so smoked glass cards let blurred fluid glow through cleanly.
         let fill = if dark {
-            egui::Color32::from_rgb(14, 20, 32)
+            egui::Color32::from_rgba_premultiplied(12, 19, 32, 92)
         } else {
-            egui::Color32::from_rgb(248, 250, 253)
+            egui::Color32::from_rgba_unmultiplied(255, 255, 255, 128)
         };
         let stroke_col = if dark {
-            egui::Color32::from_rgb(29, 40, 60)
+            egui::Color32::from_rgba_premultiplied(64, 86, 118, 72)
         } else {
-            egui::Color32::from_rgb(206, 216, 231)
+            egui::Color32::from_rgba_unmultiplied(28, 56, 96, 36)
         };
         let title_col = if dark {
-            egui::Color32::from_rgb(138, 192, 255)
+            egui::Color32::from_rgb(138, 214, 255)
         } else {
-            egui::Color32::from_rgb(18, 92, 178)
+            egui::Color32::from_rgb(12, 86, 178)
         };
-        egui::Frame::NONE
+        let resp = egui::Frame::NONE
             .fill(fill)
             .stroke(egui::Stroke::new(1.0_f32, stroke_col))
-            .corner_radius(egui::CornerRadius::same(8))
+            .corner_radius(egui::CornerRadius::same(14))
             .inner_margin(egui::Margin::same(10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -4701,8 +4837,18 @@ impl LiquidApp {
                 );
                 ui.add_space(4.0);
                 add_contents(ui)
-            })
-            .inner
+            });
+        Self::paint_top_specular(
+            ui.painter(),
+            resp.response.rect,
+            10.0,
+            if dark {
+                egui::Color32::from_rgba_premultiplied(112, 146, 184, 82)
+            } else {
+                egui::Color32::from_rgba_unmultiplied(255, 255, 255, 240)
+            },
+        );
+        resp.inner
     }
 
     fn trash_icon_button(ui: &mut egui::Ui, tooltip: &str) -> bool {
@@ -4727,27 +4873,27 @@ impl LiquidApp {
                     )
                 } else {
                     (
-                        egui::Color32::from_rgb(24, 34, 52),
-                        egui::Color32::from_rgb(46, 63, 92),
-                        egui::Color32::from_rgb(176, 192, 214),
+                        egui::Color32::from_rgba_premultiplied(24, 34, 52, 118),
+                        egui::Color32::from_rgba_premultiplied(72, 92, 122, 82),
+                        egui::Color32::from_rgb(186, 202, 224),
                     )
                 }
             } else if active {
                 (
-                    egui::Color32::from_rgb(250, 208, 214),
+                    egui::Color32::from_rgba_unmultiplied(250, 208, 214, 225),
                     egui::Color32::from_rgb(200, 48, 62),
                     egui::Color32::from_rgb(156, 24, 38),
                 )
             } else if hovered {
                 (
-                    egui::Color32::from_rgb(252, 226, 230),
+                    egui::Color32::from_rgba_unmultiplied(252, 226, 230, 215),
                     egui::Color32::from_rgb(212, 72, 84),
                     egui::Color32::from_rgb(178, 34, 48),
                 )
             } else {
                 (
-                    egui::Color32::from_rgb(228, 235, 245),
-                    egui::Color32::from_rgb(190, 203, 222),
+                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 150),
+                    egui::Color32::from_rgba_unmultiplied(28, 54, 92, 34),
                     egui::Color32::from_rgb(72, 88, 110),
                 )
             };
@@ -4755,7 +4901,7 @@ impl LiquidApp {
             let p = ui.painter();
             p.rect(
                 rect,
-                egui::CornerRadius::same(4),
+                egui::CornerRadius::same(8),
                 bg,
                 egui::Stroke::new(1.0_f32, border),
                 egui::StrokeKind::Inside,
@@ -4865,7 +5011,9 @@ impl LiquidApp {
                         if ui
                             .add_sized(
                                 [col_w, 24.0],
-                                egui::Button::new(preset.name()).selected(is_cur),
+                                egui::Button::new(preset.name())
+                                    .selected(is_cur)
+                                    .corner_radius(egui::CornerRadius::same(11)),
                             )
                             .clicked()
                         {
@@ -8125,7 +8273,8 @@ impl eframe::App for LiquidApp {
                 .order(egui::Order::Middle),
             ctx,
             self.dark_mode,
-            18,
+            21,
+            egui::Margin::symmetric(12, 7),
             Arc::clone(&self.renderer),
             use_gl_backdrop,
             false,
@@ -8133,6 +8282,24 @@ impl eframe::App for LiquidApp {
                 ui.set_width(top_bar_w - 24.0);
                 ui.set_height(28.0);
                 ui.horizontal_centered(|ui| {
+                    // Compact macOS-style sidebar toggle orb on the far left above the inspector
+                    if Self::icon_button(
+                        ui,
+                        UiIcon::Sliders,
+                        "",
+                        self.show_inspector,
+                        Some(egui::vec2(26.0, 24.0)),
+                    )
+                    .on_hover_text(if self.show_inspector {
+                        "Hide Inspector Panel"
+                    } else {
+                        "Show Inspector Panel"
+                    })
+                    .clicked()
+                    {
+                        self.show_inspector = !self.show_inspector;
+                    }
+
                     // Brand logo icon + title
                     let (logo_rect, _) =
                         ui.allocate_exact_size(egui::vec2(18.0, 20.0), egui::Sense::hover());
@@ -8282,7 +8449,7 @@ impl eframe::App for LiquidApp {
 
                     egui::ComboBox::from_id_salt("top_preset_combo")
                         .selected_text(self.current_preset.name())
-                        .width(155.0)
+                        .width(150.0)
                         .show_ui(ui, |ui| {
                             for &preset in ScenePreset::ALL {
                                 if ui
@@ -8293,58 +8460,6 @@ impl eframe::App for LiquidApp {
                                 }
                             }
                         });
-
-                    ui.separator();
-
-                    // Quick Render Mode Toggle right in top bar
-                    if Self::icon_button(
-                        ui,
-                        UiIcon::Spheres,
-                        "Spheres",
-                        self.render_mode == RenderMode::Particles,
-                        None,
-                    )
-                    .on_hover_text("Instanced SPH sphere shading (M)")
-                    .clicked()
-                    {
-                        self.render_mode = RenderMode::Particles;
-                    }
-                    if Self::icon_button(
-                        ui,
-                        UiIcon::Wave,
-                        "Liquid",
-                        self.render_mode == RenderMode::ScreenSpaceFluid,
-                        None,
-                    )
-                    .on_hover_text("Fast Screen-Space Fluid (SSFR) refractive liquid (M)")
-                    .clicked()
-                    {
-                        self.render_mode = RenderMode::ScreenSpaceFluid;
-                    }
-                    if Self::icon_button(
-                        ui,
-                        UiIcon::Mesh,
-                        "Mesh",
-                        self.render_mode == RenderMode::SurfaceMesh,
-                        None,
-                    )
-                    .on_hover_text("3D Marching Cubes liquid surface mesh (M)")
-                    .clicked()
-                    {
-                        self.render_mode = RenderMode::SurfaceMesh;
-                        self.mesh_dirty = true;
-                    }
-
-                    ui.separator();
-
-                    for &(spd, lbl) in &[(0.25f32, "0.25x"), (0.5f32, "0.5x"), (1.0f32, "1.0x")] {
-                        if ui
-                            .selectable_label((self.sim_speed - spd).abs() < 0.03, lbl)
-                            .clicked()
-                        {
-                            self.sim_speed = spd;
-                        }
-                    }
 
                     // Right-aligned zero-jitter monospace telemetry pills + quick actions
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -8476,18 +8591,6 @@ impl eframe::App for LiquidApp {
                             format!("{:>3.0} FPS", self.current_fps.clamp(0.0, 999.0)),
                             fps_col,
                         );
-                        if Self::icon_button(
-                            ui,
-                            UiIcon::Sliders,
-                            if self.show_inspector { "Hide UI" } else { "Inspector" },
-                            self.show_inspector,
-                            None,
-                        )
-                        .on_hover_text("Toggle Inspector Panel")
-                        .clicked()
-                        {
-                            self.show_inspector = !self.show_inspector;
-                        }
                     });
                 });
             },
@@ -8503,12 +8606,13 @@ impl eframe::App for LiquidApp {
             ctx,
             self.dark_mode,
             14,
+            egui::Margin::symmetric(14, 5),
             Arc::clone(&self.renderer),
             use_gl_backdrop,
             false,
             |ui| {
-                ui.set_width(status_bar_w - 24.0);
-                ui.set_height(20.0);
+                ui.set_width(status_bar_w - 28.0);
+                ui.set_height(18.0);
                 ui.horizontal_centered(|ui| {
                     let (b_icon, backend_str) = if self.use_gpu && self.gpu_solver.is_some() {
                         (UiIcon::Bolt, format!("Vulkan: {}", self.gpu_device_name))
@@ -8549,98 +8653,124 @@ impl eframe::App for LiquidApp {
         );
 
         // 3. Left Studio Inspector Panel with 5 Organized Tabs (Floating Liquid Glass Card)
+        let inspector_inner_w = 360.0_f32;
+        let mut ws_x = 12.0_f32;
         if self.show_inspector {
-            let inspector_max_h = (screen_rect.height() - 122.0).max(240.0);
-            Self::show_glass_area(
+            // Leave clean 12px gap below top bar (y=64) and 12px above bottom status bar (bottom=38)
+            let inspector_max_h = (screen_rect.height() - 64.0 - 50.0 - 20.0).max(200.0);
+            let insp_resp = Self::show_glass_area(
                 egui::Area::new(egui::Id::new("studio_inspector"))
-                    .anchor(egui::Align2::LEFT_TOP, egui::vec2(12.0, 68.0))
+                    .anchor(egui::Align2::LEFT_TOP, egui::vec2(12.0, 64.0))
                     .order(egui::Order::Middle),
                 ctx,
                 self.dark_mode,
-                20,
+                22,
+                egui::Margin::symmetric(11, 10),
                 Arc::clone(&self.renderer),
                 use_gl_backdrop,
                 false,
                 |ui| {
-                    ui.set_width(372.0);
+                    ui.set_width(inspector_inner_w);
+                    ui.set_max_width(inspector_inner_w);
                     ui.set_max_height(inspector_max_h);
-                    ui.add_space(2.0);
-                    ui.horizontal(|ui| {
-                    let sp = ui.spacing().item_spacing.x;
-                    let tab_w = ((ui.available_width() - sp * 4.0) / 5.0).max(58.0);
-                    for &(tab, icon, label) in &[
-                        (InspectorTab::Scene, UiIcon::Wave, "Scene"),
-                        (InspectorTab::Physics, UiIcon::Sliders, "Physics"),
-                        (InspectorTab::Surface, UiIcon::Mesh, "Visuals"),
-                        (InspectorTab::Render, UiIcon::Camera, "Render"),
-                        (InspectorTab::RenderCli, UiIcon::Save, "Export"),
-                    ] {
-                        if Self::inspector_tab_button(
-                            ui,
-                            icon,
-                            label,
-                            self.active_tab == tab,
-                            tab_w,
-                        )
-                        .clicked()
-                        {
-                            self.active_tab = tab;
-                            match tab {
-                                InspectorTab::Render => {
-                                    if bg_is_running || bg_has_any {
-                                        self.central_view = CentralView::RenderResult;
+                    // Sunken translucent segmented pill container for the 5 inspector tabs
+                    let dark = self.dark_mode;
+                    egui::Frame::NONE
+                        .fill(if dark {
+                            egui::Color32::from_rgba_premultiplied(6, 10, 18, 146)
+                        } else {
+                            egui::Color32::from_rgba_unmultiplied(208, 222, 240, 128)
+                        })
+                        .stroke(egui::Stroke::new(
+                            1.0_f32,
+                            if dark {
+                                egui::Color32::from_rgba_premultiplied(64, 84, 114, 76)
+                            } else {
+                                egui::Color32::from_rgba_unmultiplied(28, 54, 92, 24)
+                            },
+                        ))
+                        .corner_radius(egui::CornerRadius::same(13))
+                        .inner_margin(egui::Margin::same(3))
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.x = 3.0;
+                            ui.horizontal(|ui| {
+                                let sp = ui.spacing().item_spacing.x;
+                                let tab_w = ((ui.available_width() - sp * 4.0) / 5.0).max(58.0);
+                                for &(tab, icon, label) in &[
+                                    (InspectorTab::Scene, UiIcon::Wave, "Scene"),
+                                    (InspectorTab::Physics, UiIcon::Sliders, "Physics"),
+                                    (InspectorTab::Surface, UiIcon::Mesh, "Visuals"),
+                                    (InspectorTab::Render, UiIcon::Camera, "Render"),
+                                    (InspectorTab::RenderCli, UiIcon::Save, "Export"),
+                                ] {
+                                    if Self::inspector_tab_button(
+                                        ui,
+                                        icon,
+                                        label,
+                                        self.active_tab == tab,
+                                        tab_w,
+                                    )
+                                    .clicked()
+                                    {
+                                        self.active_tab = tab;
+                                        match tab {
+                                            InspectorTab::Render => {
+                                                if bg_is_running || bg_has_any {
+                                                    self.central_view = CentralView::RenderResult;
+                                                }
+                                            }
+                                            InspectorTab::Surface => {
+                                                // Keep 3D Free-Orbit Replay open when opening Visuals so users can live-relight & change materials while orbiting!
+                                                if !bg_is_running && !is_baked_3d_view {
+                                                    self.central_view = CentralView::LiveViewport;
+                                                }
+                                            }
+                                            InspectorTab::Scene | InspectorTab::Physics => {
+                                                if !bg_is_running {
+                                                    self.central_view = CentralView::LiveViewport;
+                                                }
+                                            }
+                                            InspectorTab::RenderCli => {}
+                                        }
                                     }
                                 }
-                                InspectorTab::Surface => {
-                                    // Keep 3D Free-Orbit Replay open when opening Visuals so users can live-relight & change materials while orbiting!
-                                    if !bg_is_running && !is_baked_3d_view {
-                                        self.central_view = CentralView::LiveViewport;
-                                    }
-                                }
-                                InspectorTab::Scene | InspectorTab::Physics => {
-                                    if !bg_is_running {
-                                        self.central_view = CentralView::LiveViewport;
-                                    }
-                                }
-                                InspectorTab::RenderCli => {}
-                            }
-                        }
-                    }
-                });
-                ui.separator();
+                            });
+                        });
+                    ui.add_space(6.0);
 
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        match self.active_tab {
-                            InspectorTab::Scene => self.draw_scene_tab(ui),
-                            InspectorTab::Physics => self.draw_physics_tab(ui),
-                            InspectorTab::Surface => self.draw_surface_tab(ui),
-                            InspectorTab::Render => self.draw_render_tab(ctx, ui),
-                            InspectorTab::RenderCli => self.draw_render_cli_tab(ctx, ui),
-                        }
-                        ui.add_space(10.0);
-                    });
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            match self.active_tab {
+                                InspectorTab::Scene => self.draw_scene_tab(ui),
+                                InspectorTab::Physics => self.draw_physics_tab(ui),
+                                InspectorTab::Surface => self.draw_surface_tab(ui),
+                                InspectorTab::Render => self.draw_render_tab(ctx, ui),
+                                InspectorTab::RenderCli => self.draw_render_cli_tab(ctx, ui),
+                            }
+                            ui.add_space(10.0);
+                        });
                 },
             );
+            ws_x = insp_resp.response.rect.max.x + 12.0;
         }
 
-        let ws_x = if self.show_inspector { 408.0 } else { 12.0 };
         let ws_w = (screen_rect.width() - ws_x - 12.0).max(260.0);
 
         // 3b. Central Workspace View Switcher Bar (Floating Liquid Glass Capsule)
         Self::show_glass_area(
             egui::Area::new(egui::Id::new("central_workspace_bar"))
-                .anchor(egui::Align2::LEFT_TOP, egui::vec2(ws_x, 68.0))
+                .anchor(egui::Align2::LEFT_TOP, egui::vec2(ws_x, 64.0))
                 .order(egui::Order::Middle),
             ctx,
             self.dark_mode,
-            16,
+            18,
+            egui::Margin::symmetric(10, 6),
             Arc::clone(&self.renderer),
             use_gl_backdrop,
             false,
             |ui| {
-                ui.set_max_width(ws_w - 24.0);
+                ui.set_max_width(ws_w - 20.0);
                 ui.set_height(26.0);
                 ui.horizontal_centered(|ui| {
                     let live_icon = if self.is_2d {
@@ -8693,6 +8823,58 @@ impl eframe::App for LiquidApp {
                     .clicked()
                     {
                         self.central_view = CentralView::RenderResult;
+                    }
+
+                    if self.central_view == CentralView::LiveViewport {
+                        ui.separator();
+                        if Self::icon_button(
+                            ui,
+                            UiIcon::Spheres,
+                            "Spheres",
+                            self.render_mode == RenderMode::Particles,
+                            None,
+                        )
+                        .on_hover_text("Instanced SPH sphere shading (M)")
+                        .clicked()
+                        {
+                            self.render_mode = RenderMode::Particles;
+                        }
+                        if Self::icon_button(
+                            ui,
+                            UiIcon::Wave,
+                            "Liquid",
+                            self.render_mode == RenderMode::ScreenSpaceFluid,
+                            None,
+                        )
+                        .on_hover_text("Fast Screen-Space Fluid (SSFR) refractive liquid (M)")
+                        .clicked()
+                        {
+                            self.render_mode = RenderMode::ScreenSpaceFluid;
+                        }
+                        if Self::icon_button(
+                            ui,
+                            UiIcon::Mesh,
+                            "Mesh",
+                            self.render_mode == RenderMode::SurfaceMesh,
+                            None,
+                        )
+                        .on_hover_text("3D Marching Cubes liquid surface mesh (M)")
+                        .clicked()
+                        {
+                            self.render_mode = RenderMode::SurfaceMesh;
+                            self.mesh_dirty = true;
+                        }
+
+                        ui.separator();
+
+                        for &(spd, lbl) in &[(0.25f32, "0.25x"), (0.5f32, "0.5x"), (1.0f32, "1.0x")] {
+                            if ui
+                                .selectable_label((self.sim_speed - spd).abs() < 0.03, lbl)
+                                .clicked()
+                            {
+                                self.sim_speed = spd;
+                            }
+                        }
                     }
 
                     if bg_is_running {
@@ -8865,15 +9047,16 @@ impl eframe::App for LiquidApp {
 
         // 3c. Rendered Animation / 3D Free-Orbit Replay Timeline & Transport Bar
         if self.central_view == CentralView::RenderResult && bg_seq_len > 1 {
-            let pb_x = if self.show_inspector { 408.0 } else { 12.0 };
+            let pb_x = ws_x;
             let pb_w = (screen_rect.width() - pb_x - 12.0).max(280.0);
             Self::show_glass_area(
                 egui::Area::new(egui::Id::new("render_playback_bar"))
-                    .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(pb_x, -56.0))
+                    .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(pb_x, -50.0))
                     .order(egui::Order::Middle),
                 ctx,
                 self.dark_mode,
                 18,
+                egui::Margin::symmetric(12, 6),
                 Arc::clone(&self.renderer),
                 use_gl_backdrop,
                 false,
@@ -9458,15 +9641,23 @@ impl eframe::App for LiquidApp {
                         }
 
                         if let Some(ref tex) = self.render_texture {
+                            let safe_bottom = if bg_seq_len > 1 { 96.0 } else { 48.0 };
+                            let safe_rect = egui::Rect::from_min_max(
+                                egui::pos2(rect.min.x + ws_x, rect.min.y + 112.0),
+                                egui::pos2(
+                                    (rect.max.x - 12.0).max(rect.min.x + ws_x + 64.0),
+                                    (rect.max.y - safe_bottom).max(rect.min.y + 176.0),
+                                ),
+                            );
                             let ppp = ctx.pixels_per_point().max(0.5);
                             let img_pts_w = (bg_out_w.max(frame.width) as f32) / ppp;
                             let img_pts_h = (bg_out_h.max(frame.height) as f32) / ppp;
                             let pad = 24.0;
-                            let fit_scale = ((rect.width() - pad).max(32.0) / img_pts_w.max(1.0))
-                                .min((rect.height() - pad).max(32.0) / img_pts_h.max(1.0));
+                            let fit_scale = ((safe_rect.width() - pad).max(32.0) / img_pts_w.max(1.0))
+                                .min((safe_rect.height() - pad).max(32.0) / img_pts_h.max(1.0));
 
                             let scroll_y = ctx.input(|i| i.smooth_scroll_delta.y);
-                            if scroll_y != 0.0 && response.hovered() {
+                            if scroll_y != 0.0 && response.hovered() && !Self::pointer_over_hud(ctx) {
                                 let base_z = if self.render_zoom <= 0.0 {
                                     fit_scale
                                 } else {
@@ -9488,15 +9679,17 @@ impl eframe::App for LiquidApp {
                                 self.render_zoom
                             };
                             let draw_size = egui::vec2(img_pts_w * scale, img_pts_h * scale);
-                            let img_rect =
-                                egui::Rect::from_center_size(rect.center() + self.render_pan, draw_size);
+                            let img_rect = egui::Rect::from_center_size(
+                                safe_rect.center() + self.render_pan,
+                                draw_size,
+                            );
 
                             let clipped = ui.painter().with_clip_rect(rect);
-                            let shadow_rect = img_rect.expand(3.0).translate(egui::vec2(0.0, 3.0));
+                            let shadow_rect = img_rect.expand(3.0).translate(egui::vec2(0.0, 4.0));
                             clipped.rect_filled(
                                 shadow_rect,
-                                egui::CornerRadius::same(4),
-                                egui::Color32::from_black_alpha(140),
+                                egui::CornerRadius::same(12),
+                                egui::Color32::from_black_alpha(120),
                             );
                             clipped.image(
                                 tex.id(),
@@ -9509,13 +9702,23 @@ impl eframe::App for LiquidApp {
                             );
                             clipped.rect_stroke(
                                 img_rect,
-                                egui::CornerRadius::same(2),
-                                egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(44, 62, 92)),
+                                egui::CornerRadius::same(4),
+                                egui::Stroke::new(
+                                    1.0_f32,
+                                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 42),
+                                ),
                                 egui::StrokeKind::Outside,
                             );
                         }
                     } else if !bg_is_running {
-                        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                        let safe_rect = egui::Rect::from_min_max(
+                            egui::pos2(rect.min.x + ws_x, rect.min.y + 112.0),
+                            egui::pos2(
+                                (rect.max.x - 12.0).max(rect.min.x + ws_x + 120.0),
+                                (rect.max.y - 48.0).max(rect.min.y + 200.0),
+                            ),
+                        );
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(safe_rect), |ui| {
                             ui.centered_and_justified(|ui| {
                                 ui.vertical_centered(|ui| {
                                     ui.add_space(rect.height() * 0.30);

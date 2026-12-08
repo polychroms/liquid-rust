@@ -263,7 +263,7 @@ pub struct GlRenderer {
     ssfr_targets: Option<SsfrTargets>,
     glass_targets: Option<GlassBlurTargets>,
     pub glass_backdrop_ready: bool,
-    glass_screen_size: [f32; 2],
+    glass_vp_rect: [f32; 4],
     line_scratch: Vec<LineVertex>,
     floor_scratch: Vec<LineVertex>,
     pub show_wireframe: bool,
@@ -1314,7 +1314,7 @@ void main() {
             let glass_panel_fs_src = r#"#version 330 core
 uniform sampler2D u_blur_tex;
 uniform vec4 u_rect;        // x, y, w, h in GL pixels (bottom-left origin)
-uniform vec2 u_screen_size; // viewport w, h in GL pixels
+uniform vec4 u_vp_rect;     // captured backdrop x, y, w, h in GL pixels
 uniform float u_radius;
 uniform float u_is_light;
 uniform float u_is_active;
@@ -1324,52 +1324,96 @@ void main() {
     vec2 half_size = u_rect.zw * 0.5;
     vec2 center = u_rect.xy + half_size;
     float r = min(u_radius, min(half_size.x, half_size.y));
-    vec2 d = abs(gl_FragCoord.xy - center) - (half_size - vec2(r));
-    float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
+    vec2 p = gl_FragCoord.xy - center;
+    vec2 q = abs(p) - (half_size - vec2(r));
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     if (dist > 1.0) discard;
 
-    float alpha = 1.0 - smoothstep(-0.75, 0.75, dist);
+    float alpha = 1.0 - smoothstep(-0.85, 0.55, dist);
 
-    vec2 local_uv = clamp((gl_FragCoord.xy - u_rect.xy) / max(u_rect.zw, vec2(1.0)), 0.0, 1.0);
-    // Subtle edge refraction near the rounded rim
-    vec2 from_center = (gl_FragCoord.xy - center) / max(half_size, vec2(1.0));
-    float rim_factor = smoothstep(-16.0, 0.0, dist);
-    vec2 uv = (gl_FragCoord.xy - from_center * rim_factor * 4.0) / max(u_screen_size, vec2(1.0));
-    uv = clamp(uv, vec2(0.001), vec2(0.999));
+    // Analytical outward normal of the rounded rectangle for smooth meniscus refraction
+    vec2 grad_q = (max(q.x, q.y) > 0.0)
+        ? normalize(max(q, 0.0) + vec2(1e-5))
+        : ((q.x > q.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+    vec2 normal_2d = sign(p) * grad_q;
 
-    vec3 bg = texture(u_blur_tex, uv).rgb;
-    // Saturation boost for vivid Liquid Glass vibrancy
+    // Curved Liquid Glass edge lens distortion + subtle prismatic chromatic dispersion
+    float bevel_w = min(22.0, min(half_size.x, half_size.y) * 0.65);
+    float bevel_t = smoothstep(-bevel_w, 0.0, dist);
+    float lens = bevel_t * bevel_t;
+    vec2 inv_vp = 1.0 / max(u_vp_rect.zw, vec2(1.0));
+    vec2 base_px = gl_FragCoord.xy - u_vp_rect.xy;
+    vec2 refr_px = normal_2d * lens * 14.0;
+    vec2 disp_px = normal_2d * lens * 2.2;
+    vec2 uv_r = clamp((base_px - refr_px - disp_px) * inv_vp, vec2(0.002), vec2(0.998));
+    vec2 uv_g = clamp((base_px - refr_px) * inv_vp, vec2(0.002), vec2(0.998));
+    vec2 uv_b = clamp((base_px - refr_px + disp_px) * inv_vp, vec2(0.002), vec2(0.998));
+
+    vec3 bg = vec3(
+        texture(u_blur_tex, uv_r).r,
+        texture(u_blur_tex, uv_g).g,
+        texture(u_blur_tex, uv_b).b
+    );
+
+    // Optical vibrancy saturation boost + readable glass substrate tint
     float luma = dot(bg, vec3(0.299, 0.587, 0.114));
-    bg = clamp(mix(vec3(luma), bg, 1.42), 0.0, 1.0);
-    if (u_is_light <= 0.5) {
-        bg = mix(bg, vec3(0.05, 0.08, 0.14), 0.44);
+    float sat = (u_is_light > 0.5) ? 1.38 : 1.58;
+    bg = clamp(mix(vec3(luma), bg, sat), 0.0, 1.0);
+    if (u_is_light > 0.5) {
+        bg = mix(bg, vec3(0.955, 0.975, 1.0), 0.54);
+    } else {
+        bg = mix(bg, vec3(0.045, 0.072, 0.125), 0.50);
     }
 
-    // Diagonal inner glaze (top-left -> bottom-right)
+    // Diagonal inner refractive glaze (top-left key sheen -> bottom-right cool cyan bounce)
+    vec2 local_uv = clamp((gl_FragCoord.xy - u_rect.xy) / max(u_rect.zw, vec2(1.0)), 0.0, 1.0);
     float diag = clamp((local_uv.x + (1.0 - local_uv.y)) * 0.5, 0.0, 1.0);
-    vec3 tint = vec3(0.30, 0.80, 1.0);
+    vec3 tint = vec3(0.30, 0.82, 1.0);
     vec3 glaze_col;
     float glaze_amt;
     if (u_is_light > 0.5) {
-        glaze_col = mix(vec3(1.0), tint, diag * (u_is_active > 0.5 ? 0.22 : 0.08));
-        glaze_amt = mix(0.62, 0.40, diag);
+        glaze_col = mix(vec3(1.0), tint, smoothstep(0.35, 1.0, diag) * (u_is_active > 0.5 ? 0.24 : 0.09));
+        glaze_amt = mix(0.46, 0.16, diag);
     } else {
-        glaze_col = mix(vec3(0.95, 0.98, 1.0), tint, diag * (u_is_active > 0.5 ? 0.35 : 0.18));
-        glaze_amt = mix(0.16, 0.06, diag);
+        glaze_col = mix(vec3(0.92, 0.97, 1.0), tint, smoothstep(0.28, 1.0, diag) * (u_is_active > 0.5 ? 0.42 : 0.24));
+        glaze_amt = mix(0.15, 0.045, diag);
     }
     vec3 col = mix(bg, glaze_col, glaze_amt);
 
-    // Dual-angle specular refraction rim border
-    float rim_mask = clamp(1.0 - abs(dist + 0.6) * 0.9, 0.0, 1.0);
-    vec3 rim_top = vec3(1.0);
-    vec3 rim_bot = tint;
-    vec3 rim_col = mix(rim_top, rim_bot, smoothstep(0.15, 0.95, diag));
+    // Subtle upper caustic sheen + directional inner bevel glow
+    float top_sheen = smoothstep(0.55, 1.0, local_uv.y) * smoothstep(-10.0, 0.0, dist);
+    float key_light = max(dot(normal_2d, normalize(vec2(-0.52, 0.85))), 0.0);
+    float bounce_light = max(dot(normal_2d, normalize(vec2(0.52, -0.85))), 0.0);
+    float inner_glow = smoothstep(-7.5, -0.6, dist);
+    if (u_is_light > 0.5) {
+        col += vec3(1.0) * (key_light * inner_glow * 0.22 + top_sheen * 0.12);
+        col = mix(col, tint, bounce_light * inner_glow * 0.10);
+    } else {
+        col += vec3(0.95, 0.98, 1.0) * (key_light * inner_glow * 0.14 + top_sheen * 0.07);
+        col += tint * (bounce_light * inner_glow * 0.09);
+    }
+
+    // Crisp dual-angle specular refraction rim border (matches iOS LiquidGlassCapsule)
+    float rim_mask = smoothstep(-1.85, -0.55, dist) * (1.0 - smoothstep(-0.25, 0.65, dist));
+    vec3 rim_col = mix(vec3(1.0), tint, smoothstep(0.22, 0.92, diag));
+    float rim_directional = 0.28 + 0.72 * max(key_light, bounce_light * 0.75);
     float rim_alpha = (u_is_light > 0.5)
-        ? mix(0.85, 0.32, diag)
-        : mix(0.55, 0.30, diag);
+        ? mix(0.92, 0.36, diag) * rim_directional
+        : mix(0.66, 0.34, diag) * rim_directional;
+    if (u_is_active > 0.5) {
+        rim_alpha = min(rim_alpha * 1.28, 0.96);
+    }
     col = mix(col, rim_col, rim_mask * rim_alpha);
 
-    frag_color = vec4(col, alpha);
+    // Outer subtle dark hairline in light mode for crisp edge separation against white studio bg
+    if (u_is_light > 0.5) {
+        float outer_line = smoothstep(-0.75, -0.05, dist) * (1.0 - smoothstep(0.05, 0.65, dist));
+        col = mix(col, vec3(0.18, 0.30, 0.48), outer_line * 0.18);
+    }
+
+    // Micro-dither to prevent 8-bit banding over smooth gradients
+    float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+    frag_color = vec4(clamp(col + dither, 0.0, 1.0), alpha);
 }
 "#;
             let glass_blur_program = create_shader_program(gl, glass_vs_src, glass_blur_fs_src)?;
@@ -1399,7 +1443,7 @@ void main() {
                 ssfr_targets: None,
                 glass_targets: None,
                 glass_backdrop_ready: false,
-                glass_screen_size: [1.0, 1.0],
+                glass_vp_rect: [0.0, 0.0, 1.0, 1.0],
                 line_scratch: Vec::with_capacity(512),
                 floor_scratch: Vec::with_capacity(128),
                 show_wireframe: true,
@@ -3087,9 +3131,8 @@ void main() {
             gl.bind_vertex_array(Some(self.quad_vao));
             gl.active_texture(glow::TEXTURE0);
 
-            // Two separable Gaussian iterations for a rich frosted-glass blur
-            for pass in 0..2 {
-                let step = if pass == 0 { 1.0 } else { 1.75 };
+            // Four progressive separable Gaussian iterations at half-res for creamy optical frost
+            for step in [1.0f32, 1.75, 2.75, 3.9] {
                 // Horizontal: tex_a -> fbo_b
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(targets.fbo_b));
                 gl.bind_texture(glow::TEXTURE_2D, Some(targets.tex_a));
@@ -3105,6 +3148,7 @@ void main() {
 
             gl.bind_vertex_array(None);
             gl.bind_texture(glow::TEXTURE_2D, None);
+            gl.use_program(None);
             gl.depth_mask(true);
 
             let restore_draw = if prev_draw_fbo > 0 {
@@ -3124,23 +3168,22 @@ void main() {
                 gl.enable(glow::SCISSOR_TEST);
             }
 
-            self.glass_screen_size = [vp_w as f32, vp_h as f32];
+            self.glass_vp_rect = [vp_x as f32, vp_y as f32, vp_w as f32, vp_h as f32];
             self.glass_backdrop_ready = true;
         }
     }
 
     /// Render a Liquid Glass rounded-rect backdrop behind an egui floating panel.
-    /// `rect_px` is `[x, y, w, h]` in GL framebuffer pixels (bottom-left origin).
+    /// Expects `egui_glow` viewport already set to the panel bounds (`rect_px` in GL pixels, bottom-left origin).
     pub fn render_glass_panel(
         &self,
         gl: &Arc<glow::Context>,
         rect_px: [f32; 4],
-        screen_size_px: [i32; 2],
         radius_px: f32,
         is_light: bool,
         is_active: bool,
     ) {
-        if !self.glass_backdrop_ready || screen_size_px[0] <= 0 || screen_size_px[1] <= 0 {
+        if !self.glass_backdrop_ready || rect_px[2] <= 0.0 || rect_px[3] <= 0.0 {
             return;
         }
         let targets = match self.glass_targets.as_ref() {
@@ -3148,10 +3191,6 @@ void main() {
             None => return,
         };
         unsafe {
-            let mut prev_vp = [0i32; 4];
-            gl.get_parameter_i32_slice(glow::VIEWPORT, &mut prev_vp);
-            gl.viewport(0, 0, screen_size_px[0], screen_size_px[1]);
-
             gl.disable(glow::DEPTH_TEST);
             gl.depth_mask(false);
             gl.enable(glow::BLEND);
@@ -3163,14 +3202,20 @@ void main() {
 
             let u_tex = gl.get_uniform_location(self.glass_panel_program, "u_blur_tex");
             let u_rect = gl.get_uniform_location(self.glass_panel_program, "u_rect");
-            let u_screen = gl.get_uniform_location(self.glass_panel_program, "u_screen_size");
+            let u_vp_rect = gl.get_uniform_location(self.glass_panel_program, "u_vp_rect");
             let u_radius = gl.get_uniform_location(self.glass_panel_program, "u_radius");
             let u_light = gl.get_uniform_location(self.glass_panel_program, "u_is_light");
             let u_active = gl.get_uniform_location(self.glass_panel_program, "u_is_active");
 
             gl.uniform_1_i32(u_tex.as_ref(), 0);
             gl.uniform_4_f32(u_rect.as_ref(), rect_px[0], rect_px[1], rect_px[2], rect_px[3]);
-            gl.uniform_2_f32(u_screen.as_ref(), self.glass_screen_size[0], self.glass_screen_size[1]);
+            gl.uniform_4_f32(
+                u_vp_rect.as_ref(),
+                self.glass_vp_rect[0],
+                self.glass_vp_rect[1],
+                self.glass_vp_rect[2],
+                self.glass_vp_rect[3],
+            );
             gl.uniform_1_f32(u_radius.as_ref(), radius_px);
             gl.uniform_1_f32(u_light.as_ref(), if is_light { 1.0 } else { 0.0 });
             gl.uniform_1_f32(u_active.as_ref(), if is_active { 1.0 } else { 0.0 });
@@ -3180,13 +3225,6 @@ void main() {
             gl.bind_vertex_array(None);
             gl.bind_texture(glow::TEXTURE_2D, None);
             gl.use_program(None);
-            gl.blend_func_separate(
-                glow::ONE,
-                glow::ONE_MINUS_SRC_ALPHA,
-                glow::ONE_MINUS_DST_ALPHA,
-                glow::ONE,
-            );
-            gl.viewport(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);
             gl.depth_mask(true);
         }
     }
