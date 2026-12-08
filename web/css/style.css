@@ -5,10 +5,12 @@
 :root {
     color-scheme: dark;
     --bg-dark: #090c12;
-    --panel-bg: rgba(14, 18, 28, 0.88);
-    --section-bg: rgba(19, 25, 38, 0.72);
-    --panel-border: rgba(148, 175, 214, 0.12);
-    --panel-border-strong: rgba(56, 205, 245, 0.35);
+    --panel-bg: rgba(14, 20, 32, 0.58);
+    --section-bg: rgba(24, 34, 54, 0.44);
+    --panel-border: rgba(255, 255, 255, 0.16);
+    --panel-border-strong: rgba(56, 205, 245, 0.48);
+    --glass-glaze: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(76, 204, 255, 0.08) 100%);
+    --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 -1px 0 rgba(76, 204, 255, 0.18);
     --accent-blue: #1f8ef1;
     --accent-cyan: #3ad8f7;
     --accent-emerald: #3ef09e;
@@ -16,10 +18,10 @@
     --text-primary: #eef3fb;
     --text-secondary: #98a7c2;
     --text-muted: #61708b;
-    --input-bg: rgba(10, 14, 22, 0.82);
-    --radius-xs: 5px;
-    --radius-sm: 7px;
-    --radius-md: 11px;
+    --input-bg: rgba(10, 14, 22, 0.68);
+    --radius-xs: 8px;
+    --radius-sm: 12px;
+    --radius-md: 20px;
     --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
@@ -57,9 +59,9 @@ body, html {
     left: 10px;
     right: 10px;
     height: 54px;
-    background: var(--panel-bg);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: var(--glass-glaze), var(--panel-bg);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
     border: 1px solid var(--panel-border);
     border-radius: var(--radius-md);
     display: flex;
@@ -67,7 +69,7 @@ body, html {
     justify-content: space-between;
     padding: 0 14px;
     z-index: 10;
-    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.52);
+    box-shadow: var(--glass-rim), 0 12px 36px rgba(0, 0, 0, 0.45);
 }
 
 .logo {

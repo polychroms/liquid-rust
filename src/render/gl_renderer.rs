@@ -172,6 +172,73 @@ impl SsfrTargets {
     }
 }
 
+struct GlassBlurTargets {
+    width: i32,
+    height: i32,
+    fbo_a: NativeFramebuffer,
+    tex_a: NativeTexture,
+    fbo_b: NativeFramebuffer,
+    tex_b: NativeTexture,
+}
+
+impl GlassBlurTargets {
+    unsafe fn create(gl: &Arc<glow::Context>, width: i32, height: i32) -> Result<Self, String> {
+        let w = width.max(2);
+        let h = height.max(2);
+        let create_target = || -> Result<(NativeFramebuffer, NativeTexture), String> {
+            let tex = gl.create_texture()?;
+            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                w,
+                h,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(None),
+            );
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
+
+            let fbo = gl.create_framebuffer()?;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(tex),
+                0,
+            );
+            Ok((fbo, tex))
+        };
+
+        let (fbo_a, tex_a) = create_target()?;
+        let (fbo_b, tex_b) = create_target()?;
+        gl.bind_texture(glow::TEXTURE_2D, None);
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+
+        Ok(Self {
+            width: w,
+            height: h,
+            fbo_a,
+            tex_a,
+            fbo_b,
+            tex_b,
+        })
+    }
+
+    unsafe fn destroy(&self, gl: &Arc<glow::Context>) {
+        gl.delete_framebuffer(self.fbo_a);
+        gl.delete_texture(self.tex_a);
+        gl.delete_framebuffer(self.fbo_b);
+        gl.delete_texture(self.tex_b);
+    }
+}
+
 pub struct GlRenderer {
     particle_program: NativeProgram,
     line_program: NativeProgram,
@@ -183,6 +250,8 @@ pub struct GlRenderer {
     ssfr_thick_program: NativeProgram,
     ssfr_blur_program: NativeProgram,
     ssfr_composite_program: NativeProgram,
+    glass_blur_program: NativeProgram,
+    glass_panel_program: NativeProgram,
     particle_vao: NativeVertexArray,
     particle_vbo: NativeBuffer,
     line_vao: NativeVertexArray,
@@ -192,6 +261,9 @@ pub struct GlRenderer {
     mesh_ibo: NativeBuffer,
     quad_vao: NativeVertexArray,
     ssfr_targets: Option<SsfrTargets>,
+    glass_targets: Option<GlassBlurTargets>,
+    pub glass_backdrop_ready: bool,
+    glass_screen_size: [f32; 2],
     line_scratch: Vec<LineVertex>,
     floor_scratch: Vec<LineVertex>,
     pub show_wireframe: bool,
@@ -1214,6 +1286,93 @@ void main() {
             // 7. Empty VAO for gl_VertexID fullscreen triangle passes (SSFR / refraction)
             let quad_vao = gl.create_vertex_array()?;
 
+            // 8. Liquid Glass blur & SDF panel shaders
+            let glass_vs_src = r#"#version 330 core
+out vec2 v_uv;
+void main() {
+    vec2 pos = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    v_uv = pos;
+    gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
+}
+"#;
+            let glass_blur_fs_src = r#"#version 330 core
+in vec2 v_uv;
+uniform sampler2D u_tex;
+uniform vec2 u_texel_dir;
+out vec4 frag_color;
+
+void main() {
+    // 9-tap separable Gaussian blur
+    vec3 sum = texture(u_tex, v_uv).rgb * 0.227027;
+    sum += texture(u_tex, v_uv + u_texel_dir * 1.384615).rgb * 0.316216;
+    sum += texture(u_tex, v_uv - u_texel_dir * 1.384615).rgb * 0.316216;
+    sum += texture(u_tex, v_uv + u_texel_dir * 3.230769).rgb * 0.070270;
+    sum += texture(u_tex, v_uv - u_texel_dir * 3.230769).rgb * 0.070270;
+    frag_color = vec4(sum, 1.0);
+}
+"#;
+            let glass_panel_fs_src = r#"#version 330 core
+uniform sampler2D u_blur_tex;
+uniform vec4 u_rect;        // x, y, w, h in GL pixels (bottom-left origin)
+uniform vec2 u_screen_size; // viewport w, h in GL pixels
+uniform float u_radius;
+uniform float u_is_light;
+uniform float u_is_active;
+out vec4 frag_color;
+
+void main() {
+    vec2 half_size = u_rect.zw * 0.5;
+    vec2 center = u_rect.xy + half_size;
+    float r = min(u_radius, min(half_size.x, half_size.y));
+    vec2 d = abs(gl_FragCoord.xy - center) - (half_size - vec2(r));
+    float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
+    if (dist > 1.0) discard;
+
+    float alpha = 1.0 - smoothstep(-0.75, 0.75, dist);
+
+    vec2 local_uv = clamp((gl_FragCoord.xy - u_rect.xy) / max(u_rect.zw, vec2(1.0)), 0.0, 1.0);
+    // Subtle edge refraction near the rounded rim
+    vec2 from_center = (gl_FragCoord.xy - center) / max(half_size, vec2(1.0));
+    float rim_factor = smoothstep(-16.0, 0.0, dist);
+    vec2 uv = (gl_FragCoord.xy - from_center * rim_factor * 4.0) / max(u_screen_size, vec2(1.0));
+    uv = clamp(uv, vec2(0.001), vec2(0.999));
+
+    vec3 bg = texture(u_blur_tex, uv).rgb;
+    // Saturation boost for vivid Liquid Glass vibrancy
+    float luma = dot(bg, vec3(0.299, 0.587, 0.114));
+    bg = clamp(mix(vec3(luma), bg, 1.42), 0.0, 1.0);
+
+    // Diagonal inner glaze (top-left -> bottom-right)
+    float diag = clamp((local_uv.x + (1.0 - local_uv.y)) * 0.5, 0.0, 1.0);
+    vec3 tint = vec3(0.30, 0.80, 1.0);
+    vec3 glaze_col;
+    float glaze_amt;
+    if (u_is_light > 0.5) {
+        glaze_col = mix(vec3(1.0), tint, diag * (u_is_active > 0.5 ? 0.22 : 0.08));
+        glaze_amt = mix(0.62, 0.40, diag);
+    } else {
+        glaze_col = mix(vec3(0.95, 0.98, 1.0), tint, diag * (u_is_active > 0.5 ? 0.35 : 0.18));
+        glaze_amt = mix(0.16, 0.06, diag);
+    }
+    vec3 col = mix(bg, glaze_col, glaze_amt);
+
+    // Dual-angle specular refraction rim border
+    float border = (1.0 - smoothstep(-1.6, -0.4, dist)) * smoothstep(-2.0, -0.5, dist);
+    float rim_mask = clamp(1.0 - abs(dist + 0.6) * 0.9, 0.0, 1.0);
+    vec3 rim_top = vec3(1.0);
+    vec3 rim_bot = tint;
+    vec3 rim_col = mix(rim_top, rim_bot, smoothstep(0.15, 0.95, diag));
+    float rim_alpha = (u_is_light > 0.5)
+        ? mix(0.85, 0.32, diag)
+        : mix(0.55, 0.30, diag);
+    col = mix(col, rim_col, rim_mask * rim_alpha);
+
+    frag_color = vec4(col, alpha);
+}
+"#;
+            let glass_blur_program = create_shader_program(gl, glass_vs_src, glass_blur_fs_src)?;
+            let glass_panel_program = create_shader_program(gl, glass_vs_src, glass_panel_fs_src)?;
+
             Ok(Self {
                 particle_program,
                 line_program,
@@ -1225,6 +1384,8 @@ void main() {
                 ssfr_thick_program,
                 ssfr_blur_program,
                 ssfr_composite_program,
+                glass_blur_program,
+                glass_panel_program,
                 particle_vao,
                 particle_vbo,
                 line_vao,
@@ -1234,6 +1395,9 @@ void main() {
                 mesh_ibo,
                 quad_vao,
                 ssfr_targets: None,
+                glass_targets: None,
+                glass_backdrop_ready: false,
+                glass_screen_size: [1.0, 1.0],
                 line_scratch: Vec::with_capacity(512),
                 floor_scratch: Vec::with_capacity(128),
                 show_wireframe: true,
@@ -2843,9 +3007,181 @@ void main() {
         }
     }
 
+    /// Capture the just-rendered viewport color into a half-res offscreen texture
+    /// and run a 2-pass separable Gaussian blur for Liquid Glass UI panels.
+    pub fn capture_glass_backdrop(
+        &mut self,
+        gl: &Arc<glow::Context>,
+        vp_x: i32,
+        vp_y: i32,
+        vp_w: i32,
+        vp_h: i32,
+    ) {
+        if vp_w < 4 || vp_h < 4 {
+            self.glass_backdrop_ready = false;
+            return;
+        }
+        unsafe {
+            let gw = (vp_w / 2).max(2);
+            let gh = (vp_h / 2).max(2);
+            let need_recreate = match self.glass_targets {
+                Some(ref t) => t.width != gw || t.height != gh,
+                None => true,
+            };
+            if need_recreate {
+                if let Some(old) = self.glass_targets.take() {
+                    old.destroy(gl);
+                }
+                match GlassBlurTargets::create(gl, gw, gh) {
+                    Ok(t) => self.glass_targets = Some(t),
+                    Err(_) => {
+                        self.glass_backdrop_ready = false;
+                        return;
+                    }
+                }
+            }
+            let targets = match self.glass_targets.as_ref() {
+                Some(t) => t,
+                None => return,
+            };
+
+            let prev_draw_fbo = gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING);
+            let prev_read_fbo = gl.get_parameter_i32(glow::READ_FRAMEBUFFER_BINDING);
+            let mut prev_vp = [0i32; 4];
+            gl.get_parameter_i32_slice(glow::VIEWPORT, &mut prev_vp);
+            let scissor_was_enabled = gl.is_enabled(glow::SCISSOR_TEST);
+            if scissor_was_enabled {
+                gl.disable(glow::SCISSOR_TEST);
+            }
+
+            let read_fbo = if prev_draw_fbo > 0 {
+                std::num::NonZeroU32::new(prev_draw_fbo as u32).map(glow::NativeFramebuffer)
+            } else {
+                None
+            };
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, read_fbo);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(targets.fbo_a));
+            gl.blit_framebuffer(
+                vp_x,
+                vp_y,
+                vp_x + vp_w,
+                vp_y + vp_h,
+                0,
+                0,
+                gw,
+                gh,
+                glow::COLOR_BUFFER_BIT,
+                glow::LINEAR,
+            );
+
+            gl.disable(glow::DEPTH_TEST);
+            gl.depth_mask(false);
+            gl.disable(glow::BLEND);
+            gl.viewport(0, 0, gw, gh);
+            gl.use_program(Some(self.glass_blur_program));
+            let u_tex = gl.get_uniform_location(self.glass_blur_program, "u_tex");
+            let u_dir = gl.get_uniform_location(self.glass_blur_program, "u_texel_dir");
+            gl.uniform_1_i32(u_tex.as_ref(), 0);
+            gl.bind_vertex_array(Some(self.quad_vao));
+            gl.active_texture(glow::TEXTURE0);
+
+            // Two separable Gaussian iterations for a rich frosted-glass blur
+            for pass in 0..2 {
+                let step = if pass == 0 { 1.0 } else { 1.75 };
+                // Horizontal: tex_a -> fbo_b
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(targets.fbo_b));
+                gl.bind_texture(glow::TEXTURE_2D, Some(targets.tex_a));
+                gl.uniform_2_f32(u_dir.as_ref(), step / gw as f32, 0.0);
+                gl.draw_arrays(glow::TRIANGLES, 0, 3);
+
+                // Vertical: tex_b -> fbo_a
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(targets.fbo_a));
+                gl.bind_texture(glow::TEXTURE_2D, Some(targets.tex_b));
+                gl.uniform_2_f32(u_dir.as_ref(), 0.0, step / gh as f32);
+                gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            }
+
+            gl.bind_vertex_array(None);
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            gl.depth_mask(true);
+
+            let restore_draw = if prev_draw_fbo > 0 {
+                std::num::NonZeroU32::new(prev_draw_fbo as u32).map(glow::NativeFramebuffer)
+            } else {
+                None
+            };
+            let restore_read = if prev_read_fbo > 0 {
+                std::num::NonZeroU32::new(prev_read_fbo as u32).map(glow::NativeFramebuffer)
+            } else {
+                None
+            };
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, restore_draw);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, restore_read);
+            gl.viewport(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);
+            if scissor_was_enabled {
+                gl.enable(glow::SCISSOR_TEST);
+            }
+
+            self.glass_screen_size = [vp_w as f32, vp_h as f32];
+            self.glass_backdrop_ready = true;
+        }
+    }
+
+    /// Render a Liquid Glass rounded-rect backdrop behind an egui floating panel.
+    /// `rect_px` is `[x, y, w, h]` in GL framebuffer pixels (bottom-left origin).
+    pub fn render_glass_panel(
+        &self,
+        gl: &Arc<glow::Context>,
+        rect_px: [f32; 4],
+        radius_px: f32,
+        is_light: bool,
+        is_active: bool,
+    ) {
+        if !self.glass_backdrop_ready {
+            return;
+        }
+        let targets = match self.glass_targets.as_ref() {
+            Some(t) => t,
+            None => return,
+        };
+        unsafe {
+            gl.disable(glow::DEPTH_TEST);
+            gl.depth_mask(false);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+
+            gl.use_program(Some(self.glass_panel_program));
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(targets.tex_a));
+
+            let u_tex = gl.get_uniform_location(self.glass_panel_program, "u_blur_tex");
+            let u_rect = gl.get_uniform_location(self.glass_panel_program, "u_rect");
+            let u_screen = gl.get_uniform_location(self.glass_panel_program, "u_screen_size");
+            let u_radius = gl.get_uniform_location(self.glass_panel_program, "u_radius");
+            let u_light = gl.get_uniform_location(self.glass_panel_program, "u_is_light");
+            let u_active = gl.get_uniform_location(self.glass_panel_program, "u_is_active");
+
+            gl.uniform_1_i32(u_tex.as_ref(), 0);
+            gl.uniform_4_f32(u_rect.as_ref(), rect_px[0], rect_px[1], rect_px[2], rect_px[3]);
+            gl.uniform_2_f32(u_screen.as_ref(), self.glass_screen_size[0], self.glass_screen_size[1]);
+            gl.uniform_1_f32(u_radius.as_ref(), radius_px);
+            gl.uniform_1_f32(u_light.as_ref(), if is_light { 1.0 } else { 0.0 });
+            gl.uniform_1_f32(u_active.as_ref(), if is_active { 1.0 } else { 0.0 });
+
+            gl.bind_vertex_array(Some(self.quad_vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            gl.bind_vertex_array(None);
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            gl.depth_mask(true);
+        }
+    }
+
     pub fn destroy(&self, gl: &Arc<glow::Context>) {
         unsafe {
             if let Some(ref targets) = self.ssfr_targets {
+                targets.destroy(gl);
+            }
+            if let Some(ref targets) = self.glass_targets {
                 targets.destroy(gl);
             }
             gl.delete_program(self.particle_program);
@@ -2858,6 +3194,8 @@ void main() {
             gl.delete_program(self.ssfr_thick_program);
             gl.delete_program(self.ssfr_blur_program);
             gl.delete_program(self.ssfr_composite_program);
+            gl.delete_program(self.glass_blur_program);
+            gl.delete_program(self.glass_panel_program);
             gl.delete_vertex_array(self.particle_vao);
             gl.delete_buffer(self.particle_vbo);
             gl.delete_vertex_array(self.line_vao);
