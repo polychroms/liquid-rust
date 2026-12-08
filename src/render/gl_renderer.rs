@@ -1341,6 +1341,9 @@ void main() {
     // Saturation boost for vivid Liquid Glass vibrancy
     float luma = dot(bg, vec3(0.299, 0.587, 0.114));
     bg = clamp(mix(vec3(luma), bg, 1.42), 0.0, 1.0);
+    if (u_is_light <= 0.5) {
+        bg = mix(bg, vec3(0.05, 0.08, 0.14), 0.44);
+    }
 
     // Diagonal inner glaze (top-left -> bottom-right)
     float diag = clamp((local_uv.x + (1.0 - local_uv.y)) * 0.5, 0.0, 1.0);
@@ -1357,7 +1360,6 @@ void main() {
     vec3 col = mix(bg, glaze_col, glaze_amt);
 
     // Dual-angle specular refraction rim border
-    float border = (1.0 - smoothstep(-1.6, -0.4, dist)) * smoothstep(-2.0, -0.5, dist);
     float rim_mask = clamp(1.0 - abs(dist + 0.6) * 0.9, 0.0, 1.0);
     vec3 rim_top = vec3(1.0);
     vec3 rim_bot = tint;
@@ -3133,11 +3135,12 @@ void main() {
         &self,
         gl: &Arc<glow::Context>,
         rect_px: [f32; 4],
+        screen_size_px: [i32; 2],
         radius_px: f32,
         is_light: bool,
         is_active: bool,
     ) {
-        if !self.glass_backdrop_ready {
+        if !self.glass_backdrop_ready || screen_size_px[0] <= 0 || screen_size_px[1] <= 0 {
             return;
         }
         let targets = match self.glass_targets.as_ref() {
@@ -3145,6 +3148,10 @@ void main() {
             None => return,
         };
         unsafe {
+            let mut prev_vp = [0i32; 4];
+            gl.get_parameter_i32_slice(glow::VIEWPORT, &mut prev_vp);
+            gl.viewport(0, 0, screen_size_px[0], screen_size_px[1]);
+
             gl.disable(glow::DEPTH_TEST);
             gl.depth_mask(false);
             gl.enable(glow::BLEND);
@@ -3172,6 +3179,14 @@ void main() {
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
             gl.bind_vertex_array(None);
             gl.bind_texture(glow::TEXTURE_2D, None);
+            gl.use_program(None);
+            gl.blend_func_separate(
+                glow::ONE,
+                glow::ONE_MINUS_SRC_ALPHA,
+                glow::ONE_MINUS_DST_ALPHA,
+                glow::ONE,
+            );
+            gl.viewport(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);
             gl.depth_mask(true);
         }
     }

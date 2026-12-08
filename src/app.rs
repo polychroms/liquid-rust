@@ -1228,42 +1228,49 @@ impl LiquidApp {
         }
     }
 
+    fn pointer_over_hud(ctx: &egui::Context) -> bool {
+        ctx.pointer_hover_pos()
+            .and_then(|pos| ctx.layer_id_at(pos))
+            .is_some_and(|layer| layer.order != egui::Order::Background)
+    }
+
     fn show_glass_area<R>(
         area: egui::Area,
         ctx: &egui::Context,
         dark_mode: bool,
         corner_radius: u8,
         gl_renderer: Arc<Mutex<Option<GlRenderer>>>,
+        use_gl_backdrop: bool,
         is_active: bool,
         add_contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<R> {
-        let has_gl = gl_renderer
-            .lock()
-            .ok()
-            .and_then(|g| g.as_ref().map(|glr| glr.glass_backdrop_ready))
-            .unwrap_or(false);
-
         area.show(ctx, |ui| {
             let slot = ui.painter().add(egui::Shape::Noop);
-            let frame = Self::glass_panel_frame(dark_mode, corner_radius, has_gl);
+            let frame = Self::glass_panel_frame(dark_mode, corner_radius, use_gl_backdrop);
             let inner = frame.show(ui, add_contents);
-            if has_gl {
-                let rect = inner.response.rect;
+            let rect = inner.response.rect;
+            ui.interact(rect, ui.id().with("glass_block"), egui::Sense::click_and_drag());
+            if use_gl_backdrop {
                 let renderer_arc = gl_renderer;
                 let radius_pts = corner_radius as f32;
                 let callback = egui_glow::CallbackFn::new(move |info, painter| {
                     if let Ok(guard) = renderer_arc.lock() {
                         if let Some(ref renderer) = *guard {
-                            let ppp = info.pixels_per_point;
-                            let screen_h = info.screen_size_px[1] as f32;
-                            let x = rect.min.x * ppp;
-                            let w = rect.width() * ppp;
-                            let h = rect.height() * ppp;
-                            let y = screen_h - rect.max.y * ppp;
+                            let vp = info.viewport_in_pixels();
+                            let screen_px = [
+                                info.screen_size_px[0] as i32,
+                                info.screen_size_px[1] as i32,
+                            ];
                             renderer.render_glass_panel(
                                 painter.gl(),
-                                [x, y, w, h],
-                                radius_pts * ppp,
+                                [
+                                    vp.left_px as f32,
+                                    vp.from_bottom_px as f32,
+                                    vp.width_px as f32,
+                                    vp.height_px as f32,
+                                ],
+                                screen_px,
+                                radius_pts * info.pixels_per_point,
                                 !dark_mode,
                                 is_active,
                             );
@@ -8104,6 +8111,10 @@ impl eframe::App for LiquidApp {
             }
         }
 
+        let has_renderer = self.renderer.lock().ok().is_some_and(|g| g.is_some());
+        let use_gl_backdrop =
+            (self.central_view == CentralView::LiveViewport || is_baked_3d_view) && has_renderer;
+
         let screen_rect = ctx.screen_rect();
         let top_bar_w = (screen_rect.width() - 24.0).max(320.0);
 
@@ -8116,6 +8127,7 @@ impl eframe::App for LiquidApp {
             self.dark_mode,
             18,
             Arc::clone(&self.renderer),
+            use_gl_backdrop,
             false,
             |ui| {
                 ui.set_width(top_bar_w - 24.0);
@@ -8492,6 +8504,7 @@ impl eframe::App for LiquidApp {
             self.dark_mode,
             14,
             Arc::clone(&self.renderer),
+            use_gl_backdrop,
             false,
             |ui| {
                 ui.set_width(status_bar_w - 24.0);
@@ -8546,6 +8559,7 @@ impl eframe::App for LiquidApp {
                 self.dark_mode,
                 20,
                 Arc::clone(&self.renderer),
+                use_gl_backdrop,
                 false,
                 |ui| {
                     ui.set_width(372.0);
@@ -8623,6 +8637,7 @@ impl eframe::App for LiquidApp {
             self.dark_mode,
             16,
             Arc::clone(&self.renderer),
+            use_gl_backdrop,
             false,
             |ui| {
                 ui.set_max_width(ws_w - 24.0);
@@ -8860,6 +8875,7 @@ impl eframe::App for LiquidApp {
                 self.dark_mode,
                 18,
                 Arc::clone(&self.renderer),
+                use_gl_backdrop,
                 false,
                 |ui| {
                     ui.set_width(pb_w - 24.0);
@@ -9009,7 +9025,7 @@ impl eframe::App for LiquidApp {
 
                         let is_shift_held = ctx.input(|i| i.modifiers.shift);
                         let scroll_delta = ctx.input(|i| i.smooth_scroll_delta.y);
-                        if scroll_delta != 0.0 && response.hovered() && !ctx.is_pointer_over_area() {
+                        if scroll_delta != 0.0 && response.hovered() && !Self::pointer_over_hud(ctx) {
                             self.camera.zoom(scroll_delta * 0.03);
                         }
 
@@ -9640,7 +9656,7 @@ impl eframe::App for LiquidApp {
 
                 // Mouse Zoom
                 let scroll_delta = ctx.input(|i| i.smooth_scroll_delta.y);
-                if scroll_delta != 0.0 && response.hovered() && !ctx.is_pointer_over_area() {
+                if scroll_delta != 0.0 && response.hovered() && !Self::pointer_over_hud(ctx) {
                     self.camera.zoom(scroll_delta * 0.03);
                 }
 
