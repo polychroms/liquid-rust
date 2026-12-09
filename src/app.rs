@@ -622,6 +622,9 @@ pub struct LiquidApp {
     pub mesh_config: SurfaceMeshConfig,
     pub cached_surface_mesh: Arc<SurfaceMesh>,
     pub mesh_dirty: bool,
+    live_mesh_cache_tag: u64,
+    pub glass_blur_enabled: bool,
+    pub ssfr_scale: f32,
     pub last_mesh_time_ms: f32,
     pub sim_time: f32,
     pub sun_azimuth_deg: f32,
@@ -638,8 +641,8 @@ pub struct LiquidApp {
     pub sphere_obstacle_radius: f32,
     pub sphere_obstacle_enabled: bool,
 
-    // Persistent vertex buffer to avoid per-frame heap allocations
-    render_vertices: Vec<ParticleVertex>,
+    // Persistent vertex buffer shared with the GL paint callback to avoid per-frame clones
+    render_vertices: Arc<Vec<ParticleVertex>>,
 
     // Diagnostics
     pub last_frame_time: Instant,
@@ -832,6 +835,9 @@ impl LiquidApp {
             mesh_config,
             cached_surface_mesh: Arc::new(SurfaceMesh::default()),
             mesh_dirty: true,
+            live_mesh_cache_tag: 1u64 << 63,
+            glass_blur_enabled: true,
+            ssfr_scale: 0.75,
             last_mesh_time_ms: 0.0,
             sim_time: 0.0,
             sun_azimuth_deg: az,
@@ -846,7 +852,7 @@ impl LiquidApp {
             sphere_obstacle_pos: Vec3::new(0.0, 0.45, 0.0),
             sphere_obstacle_radius: 0.22,
             sphere_obstacle_enabled: false,
-            render_vertices: Vec::with_capacity(init_cap),
+            render_vertices: Arc::new(Vec::with_capacity(init_cap)),
             last_frame_time: now,
             last_camera_tick: now,
             frame_counter: 0,
@@ -6212,6 +6218,17 @@ impl LiquidApp {
                         }),
                 )
                 .on_hover_text("Blends smoothly from discrete spheres (0%) through meniscus-coated droplets to glassy continuous liquid (100%)");
+                ui.horizontal(|ui| {
+                    ui.label("SSFR Scale:");
+                    for (scale, label) in [(0.5f32, "50%"), (0.75, "75%"), (1.0, "100%")] {
+                        let active = (self.ssfr_scale - scale).abs() < 0.01;
+                        if ui.selectable_label(active, label).clicked() {
+                            self.ssfr_scale = scale;
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("Internal resolution scale for screen-space fluid passes");
             }
         });
 
@@ -6496,6 +6513,8 @@ impl LiquidApp {
                 ui.checkbox(&mut self.mesh_config.show_grid, "Floor Grid");
                 ui.checkbox(&mut self.mesh_config.show_wireframe, "Chamber Wireframe");
             });
+            ui.checkbox(&mut self.glass_blur_enabled, "Glass UI Blur")
+                .on_hover_text("Disable live frosted backdrop shader behind floating HUD panels for extra FPS");
 
             let mut sun_changed = false;
             sun_changed |= ui
@@ -8260,8 +8279,10 @@ impl eframe::App for LiquidApp {
         }
 
         let has_renderer = self.renderer.lock().ok().is_some_and(|g| g.is_some());
-        let use_gl_backdrop =
-            (self.central_view == CentralView::LiveViewport || is_baked_3d_view) && has_renderer;
+        let use_gl_backdrop = self.glass_blur_enabled
+            && (self.central_view == CentralView::LiveViewport || is_baked_3d_view)
+            && has_renderer;
+        let ssfr_scale = self.ssfr_scale;
 
         let screen_rect = ctx.screen_rect();
         let top_bar_w = (screen_rect.width() - 24.0).max(320.0);
@@ -9322,13 +9343,15 @@ impl eframe::App for LiquidApp {
                                                             base_cache_tag,
                                                         );
 
-                                                        renderer.capture_glass_backdrop(
-                                                            gl,
-                                                            vp.left_px,
-                                                            vp.from_bottom_px,
-                                                            vp.width_px,
-                                                            vp.height_px,
-                                                        );
+                                                        if use_gl_backdrop {
+                                                            renderer.capture_glass_backdrop(
+                                                                gl,
+                                                                vp.left_px,
+                                                                vp.from_bottom_px,
+                                                                vp.width_px,
+                                                                vp.height_px,
+                                                            );
+                                                        }
 
                                                         unsafe {
                                                             gl.viewport(
@@ -9427,6 +9450,7 @@ impl eframe::App for LiquidApp {
                                                     renderer.particle_light_dir = light_dir;
                                                     renderer.particle_light_intensity = light_int;
                                                     renderer.particle_ambient_intensity = amb_int;
+                                                    renderer.ssfr_scale = ssfr_scale;
 
                                                     let gl = painter.gl();
                                                     let vp = info.viewport_in_pixels();
@@ -9484,13 +9508,15 @@ impl eframe::App for LiquidApp {
                                                             );
                                                         }
 
-                                                        renderer.capture_glass_backdrop(
-                                                            gl,
-                                                            vp.left_px,
-                                                            vp.from_bottom_px,
-                                                            vp.width_px,
-                                                            vp.height_px,
-                                                        );
+                                                        if use_gl_backdrop {
+                                                            renderer.capture_glass_backdrop(
+                                                                gl,
+                                                                vp.left_px,
+                                                                vp.from_bottom_px,
+                                                                vp.width_px,
+                                                                vp.height_px,
+                                                            );
+                                                        }
 
                                                         unsafe {
                                                             gl.viewport(
@@ -9925,11 +9951,14 @@ impl eframe::App for LiquidApp {
                             &self.mesh_config,
                         );
                         self.cached_surface_mesh = Arc::new(mesh);
+                        self.live_mesh_cache_tag =
+                            self.live_mesh_cache_tag.wrapping_add(1) | (1u64 << 63);
                         self.last_mesh_time_ms = t_m.elapsed().as_secs_f32() * 1000.0;
                         self.mesh_dirty = false;
                     }
 
                     let mesh_arc = Arc::clone(&self.cached_surface_mesh);
+                    let live_mesh_tag = self.live_mesh_cache_tag;
                     let mesh_cfg = self.mesh_config.clone();
                     let anim_time = self.sim_time;
 
@@ -9952,7 +9981,7 @@ impl eframe::App for LiquidApp {
                                         );
                                     }
 
-                                    renderer.render_surface_mesh(
+                                    renderer.render_surface_mesh_cached(
                                         gl,
                                         view,
                                         proj,
@@ -9966,14 +9995,17 @@ impl eframe::App for LiquidApp {
                                         &faucets,
                                         &drains,
                                         is_2d,
+                                        live_mesh_tag,
                                     );
-                                    renderer.capture_glass_backdrop(
-                                        gl,
-                                        vp.left_px,
-                                        vp.from_bottom_px,
-                                        vp.width_px,
-                                        vp.height_px,
-                                    );
+                                    if use_gl_backdrop {
+                                        renderer.capture_glass_backdrop(
+                                            gl,
+                                            vp.left_px,
+                                            vp.from_bottom_px,
+                                            vp.width_px,
+                                            vp.height_px,
+                                        );
+                                    }
 
                                     unsafe {
                                         gl.viewport(
@@ -10000,8 +10032,10 @@ impl eframe::App for LiquidApp {
                     let particle_foam = self.particle_foam;
                     let rest_density = self.solver.config.rest_density;
                     let sim_bounds = self.solver.bounds;
-                    self.render_vertices.clear();
-                    self.render_vertices.par_extend(
+                    let mut verts = Arc::try_unwrap(std::mem::take(&mut self.render_vertices))
+                        .unwrap_or_else(|arc| Vec::with_capacity(arc.len()));
+                    verts.clear();
+                    verts.par_extend(
                         self.solver.particles.par_iter().filter_map(|p| {
                             if !p.position.is_finite() {
                                 return None;
@@ -10047,8 +10081,9 @@ impl eframe::App for LiquidApp {
                         }),
                     );
 
-                    self.drawn_particles_count = self.render_vertices.len();
-                    let particles_snapshot = self.render_vertices.clone();
+                    self.drawn_particles_count = verts.len();
+                    self.render_vertices = Arc::new(verts);
+                    let particles_snapshot = Arc::clone(&self.render_vertices);
                     let lit_spheres = self.lit_spheres;
                     let particle_radius =
                         self.solver.config.particle_radius * self.display_size_factor;
@@ -10065,6 +10100,7 @@ impl eframe::App for LiquidApp {
                                 renderer.particle_light_dir = light_dir;
                                 renderer.particle_light_intensity = light_int;
                                 renderer.particle_ambient_intensity = amb_int;
+                                renderer.ssfr_scale = ssfr_scale;
 
                                 let gl = painter.gl();
                                 let vp = info.viewport_in_pixels();
@@ -10114,13 +10150,15 @@ impl eframe::App for LiquidApp {
                                             is_2d,
                                         );
                                     }
-                                    renderer.capture_glass_backdrop(
-                                        gl,
-                                        vp.left_px,
-                                        vp.from_bottom_px,
-                                        vp.width_px,
-                                        vp.height_px,
-                                    );
+                                    if use_gl_backdrop {
+                                        renderer.capture_glass_backdrop(
+                                            gl,
+                                            vp.left_px,
+                                            vp.from_bottom_px,
+                                            vp.width_px,
+                                            vp.height_px,
+                                        );
+                                    }
 
                                     unsafe {
                                         gl.viewport(

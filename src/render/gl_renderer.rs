@@ -239,6 +239,17 @@ impl GlassBlurTargets {
     }
 }
 
+struct GlassUniforms {
+    blur_tex: Option<NativeUniformLocation>,
+    blur_dir: Option<NativeUniformLocation>,
+    panel_tex: Option<NativeUniformLocation>,
+    panel_rect: Option<NativeUniformLocation>,
+    panel_vp_rect: Option<NativeUniformLocation>,
+    panel_radius: Option<NativeUniformLocation>,
+    panel_light: Option<NativeUniformLocation>,
+    panel_active: Option<NativeUniformLocation>,
+}
+
 pub struct GlRenderer {
     particle_program: NativeProgram,
     line_program: NativeProgram,
@@ -252,6 +263,7 @@ pub struct GlRenderer {
     ssfr_composite_program: NativeProgram,
     glass_blur_program: NativeProgram,
     glass_panel_program: NativeProgram,
+    glass_uniforms: GlassUniforms,
     particle_vao: NativeVertexArray,
     particle_vbo: NativeBuffer,
     line_vao: NativeVertexArray,
@@ -263,6 +275,7 @@ pub struct GlRenderer {
     ssfr_targets: Option<SsfrTargets>,
     glass_targets: Option<GlassBlurTargets>,
     pub glass_backdrop_ready: bool,
+    pub ssfr_scale: f32,
     glass_vp_rect: [f32; 4],
     line_scratch: Vec<LineVertex>,
     floor_scratch: Vec<LineVertex>,
@@ -1418,6 +1431,16 @@ void main() {
 "#;
             let glass_blur_program = create_shader_program(gl, glass_vs_src, glass_blur_fs_src)?;
             let glass_panel_program = create_shader_program(gl, glass_vs_src, glass_panel_fs_src)?;
+            let glass_uniforms = GlassUniforms {
+                blur_tex: gl.get_uniform_location(glass_blur_program, "u_tex"),
+                blur_dir: gl.get_uniform_location(glass_blur_program, "u_texel_dir"),
+                panel_tex: gl.get_uniform_location(glass_panel_program, "u_blur_tex"),
+                panel_rect: gl.get_uniform_location(glass_panel_program, "u_rect"),
+                panel_vp_rect: gl.get_uniform_location(glass_panel_program, "u_vp_rect"),
+                panel_radius: gl.get_uniform_location(glass_panel_program, "u_radius"),
+                panel_light: gl.get_uniform_location(glass_panel_program, "u_is_light"),
+                panel_active: gl.get_uniform_location(glass_panel_program, "u_is_active"),
+            };
 
             Ok(Self {
                 particle_program,
@@ -1432,6 +1455,7 @@ void main() {
                 ssfr_composite_program,
                 glass_blur_program,
                 glass_panel_program,
+                glass_uniforms,
                 particle_vao,
                 particle_vbo,
                 line_vao,
@@ -1443,6 +1467,7 @@ void main() {
                 ssfr_targets: None,
                 glass_targets: None,
                 glass_backdrop_ready: false,
+                ssfr_scale: 0.75,
                 glass_vp_rect: [0.0, 0.0, 1.0, 1.0],
                 line_scratch: Vec::with_capacity(512),
                 floor_scratch: Vec::with_capacity(128),
@@ -2372,8 +2397,9 @@ void main() {
         unsafe {
             let mut vp_rect = [0i32; 4];
             gl.get_parameter_i32_slice(glow::VIEWPORT, &mut vp_rect);
-            let vp_w = vp_rect[2].max(2);
-            let vp_h = vp_rect[3].max(2);
+            let scale = self.ssfr_scale.clamp(0.5, 1.0);
+            let vp_w = ((vp_rect[2].max(2) as f32) * scale).round().max(2.0) as i32;
+            let vp_h = ((vp_rect[3].max(2) as f32) * scale).round().max(2.0) as i32;
 
             if !self.ensure_ssfr_targets(gl, vp_w, vp_h) {
                 self.render_cached(
@@ -3053,8 +3079,8 @@ void main() {
         }
     }
 
-    /// Capture the just-rendered viewport color into a half-res offscreen texture
-    /// and run a 2-pass separable Gaussian blur for Liquid Glass UI panels.
+    /// Capture the just-rendered viewport color into a quarter-res offscreen texture
+    /// and run a 2-iteration separable Gaussian blur for Liquid Glass UI panels.
     pub fn capture_glass_backdrop(
         &mut self,
         gl: &Arc<glow::Context>,
@@ -3068,8 +3094,8 @@ void main() {
             return;
         }
         unsafe {
-            let gw = (vp_w / 2).max(2);
-            let gh = (vp_h / 2).max(2);
+            let gw = (vp_w / 4).max(2);
+            let gh = (vp_h / 4).max(2);
             let need_recreate = match self.glass_targets {
                 Some(ref t) => t.width != gw || t.height != gh,
                 None => true,
@@ -3125,14 +3151,14 @@ void main() {
             gl.disable(glow::BLEND);
             gl.viewport(0, 0, gw, gh);
             gl.use_program(Some(self.glass_blur_program));
-            let u_tex = gl.get_uniform_location(self.glass_blur_program, "u_tex");
-            let u_dir = gl.get_uniform_location(self.glass_blur_program, "u_texel_dir");
+            let u_tex = &self.glass_uniforms.blur_tex;
+            let u_dir = &self.glass_uniforms.blur_dir;
             gl.uniform_1_i32(u_tex.as_ref(), 0);
             gl.bind_vertex_array(Some(self.quad_vao));
             gl.active_texture(glow::TEXTURE0);
 
-            // Four progressive separable Gaussian iterations at half-res for creamy optical frost
-            for step in [1.0f32, 1.75, 2.75, 3.9] {
+            // Two progressive separable Gaussian iterations at quarter-res match wide frost at 1/8 the fill cost
+            for step in [1.15f32, 2.25] {
                 // Horizontal: tex_a -> fbo_b
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(targets.fbo_b));
                 gl.bind_texture(glow::TEXTURE_2D, Some(targets.tex_a));
@@ -3200,25 +3226,30 @@ void main() {
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(targets.tex_a));
 
-            let u_tex = gl.get_uniform_location(self.glass_panel_program, "u_blur_tex");
-            let u_rect = gl.get_uniform_location(self.glass_panel_program, "u_rect");
-            let u_vp_rect = gl.get_uniform_location(self.glass_panel_program, "u_vp_rect");
-            let u_radius = gl.get_uniform_location(self.glass_panel_program, "u_radius");
-            let u_light = gl.get_uniform_location(self.glass_panel_program, "u_is_light");
-            let u_active = gl.get_uniform_location(self.glass_panel_program, "u_is_active");
-
-            gl.uniform_1_i32(u_tex.as_ref(), 0);
-            gl.uniform_4_f32(u_rect.as_ref(), rect_px[0], rect_px[1], rect_px[2], rect_px[3]);
+            gl.uniform_1_i32(self.glass_uniforms.panel_tex.as_ref(), 0);
             gl.uniform_4_f32(
-                u_vp_rect.as_ref(),
+                self.glass_uniforms.panel_rect.as_ref(),
+                rect_px[0],
+                rect_px[1],
+                rect_px[2],
+                rect_px[3],
+            );
+            gl.uniform_4_f32(
+                self.glass_uniforms.panel_vp_rect.as_ref(),
                 self.glass_vp_rect[0],
                 self.glass_vp_rect[1],
                 self.glass_vp_rect[2],
                 self.glass_vp_rect[3],
             );
-            gl.uniform_1_f32(u_radius.as_ref(), radius_px);
-            gl.uniform_1_f32(u_light.as_ref(), if is_light { 1.0 } else { 0.0 });
-            gl.uniform_1_f32(u_active.as_ref(), if is_active { 1.0 } else { 0.0 });
+            gl.uniform_1_f32(self.glass_uniforms.panel_radius.as_ref(), radius_px);
+            gl.uniform_1_f32(
+                self.glass_uniforms.panel_light.as_ref(),
+                if is_light { 1.0 } else { 0.0 },
+            );
+            gl.uniform_1_f32(
+                self.glass_uniforms.panel_active.as_ref(),
+                if is_active { 1.0 } else { 0.0 },
+            );
 
             gl.bind_vertex_array(Some(self.quad_vao));
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
