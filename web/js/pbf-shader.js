@@ -31,7 +31,7 @@ struct SimulationUniforms {
     colliders: array<GpuCollider, 16>,
     chamber_info: vec4<f32>,     // x: shape, y: vorticity, z: spacing, w: pad
     magnetic_pos_strength: vec4<f32>, // xyz = magnet_pos, w = effective magnetic_strength
-    magnetic_params: vec4<f32>,       // x = spike_freq
+    magnetic_params: vec4<f32>,       // x = spike_freq, y = spikiness
 };
 
 struct Particle {
@@ -194,6 +194,7 @@ fn compute_ferrofluid_accel_gpu(pos: vec3<f32>, is_2d: bool) -> vec3<f32> {
         return vec3<f32>(0.0);
     }
 
+    let spk = clamp(uniforms.magnetic_params.y, 0.0, 2.5);
     let m_pos = uniforms.magnetic_pos_strength.xyz;
     let dx = pos.x - m_pos.x;
     let dz = select(pos.z - m_pos.z, 0.0, is_2d);
@@ -201,7 +202,8 @@ fn compute_ferrofluid_accel_gpu(pos: vec3<f32>, is_2d: bool) -> vec3<f32> {
 
     let r_horiz2 = dx * dx + dz * dz;
     let env_r = exp(-r_horiz2 / (2.0 * 0.44 * 0.44));
-    let env_y = exp(-dy / 0.50);
+    let h_decay = 0.42 + 0.10 * spk;
+    let env_y = exp(-dy / h_decay);
     let env = env_r * env_y;
 
     let k = clamp(uniforms.magnetic_params.x, 6.0, 60.0);
@@ -222,17 +224,20 @@ fn compute_ferrofluid_accel_gpu(pos: vec3<f32>, is_2d: bool) -> vec3<f32> {
         gz = -k * (s60 * sin(p2) + s60 * sin(p3)) / 3.0;
     }
 
-    let h_frac = clamp((dy - 0.06) / 0.42, 0.0, 1.0);
-    let thresh = 0.05 + 0.72 * h_frac;
+    let max_h = 0.40 + 0.14 * spk;
+    let h_frac = clamp((dy - 0.06) / (0.34 + 0.10 * spk), 0.0, 1.0);
+    let thresh = 0.05 + (0.64 + 0.08 * min(spk, 2.0)) * h_frac;
     let cone_crest = clamp((mode - thresh) / max(1.0 - thresh, 0.1), 0.0, 1.0);
     let base_crest = clamp((mode - 0.05) / 0.95, 0.0, 1.0);
-    let height_taper = clamp(1.0 - dy / 0.52, -0.25, 1.0);
+    let height_taper = clamp(1.0 - dy / max_h, -0.25, 1.0);
 
-    let f_lift_y = eff_strength * env * (cone_crest * cone_crest) * height_taper * 1.55;
+    let f_lift_y = eff_strength * env * (cone_crest * cone_crest) * height_taper * 1.55 * spk;
+    let dome_blend = clamp(1.0 - spk, 0.0, 1.0);
+    let f_dome_y = eff_strength * env * dome_blend * 0.55 * clamp(1.0 - dy / 0.36, -0.2, 1.0);
     let valley = max(-mode, 0.0);
-    let f_valley_y = -eff_strength * env * (0.22 + 0.65 * valley);
+    let f_valley_y = -eff_strength * env * (0.22 + 0.65 * valley * spk);
 
-    let pinch_scale = eff_strength * env * (0.35 + 0.85 * base_crest) * (0.95 / k);
+    let pinch_scale = eff_strength * env * (0.35 + 0.85 * base_crest) * (0.95 / k) * spk;
     var fx = gx * pinch_scale;
     var fz = gz * pinch_scale;
 
@@ -243,10 +248,10 @@ fn compute_ferrofluid_accel_gpu(pos: vec3<f32>, is_2d: bool) -> vec3<f32> {
         fz += (-dz / r_hor) * inward;
     }
 
-    var f = vec3<f32>(fx, f_lift_y + f_valley_y, select(fz, 0.0, is_2d));
+    var f = vec3<f32>(fx, f_lift_y + f_dome_y + f_valley_y, select(fz, 0.0, is_2d));
     let flen = length(f);
-    if (flen > 85.0) {
-        f *= 85.0 / flen;
+    if (flen > 95.0) {
+        f *= 95.0 / flen;
     }
     return f;
 }

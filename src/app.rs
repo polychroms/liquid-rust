@@ -615,6 +615,7 @@ pub struct LiquidApp {
     pub current_preset: ScenePreset,
     pub current_quality: SimulationQuality,
     pub fluid_preset: FluidPhysicsPreset,
+    pub drag_magnet_mode: bool,
 
     // Rendering & Surface Meshing settings
     pub renderer: Arc<Mutex<Option<GlRenderer>>>,
@@ -910,6 +911,7 @@ impl LiquidApp {
             next_faucet_id: 1,
             next_drain_id: 1,
             is_2d: false,
+            drag_magnet_mode: false,
             cli_mode: CliCommandMode::Gui,
             cli_duration: 5.0,
             cli_fps: 60,
@@ -1343,6 +1345,7 @@ impl LiquidApp {
             self.fluid_preset = FluidPhysicsPreset::ZeroG;
         } else if preset == ScenePreset::Ferrofluid {
             self.fluid_preset = FluidPhysicsPreset::Ferrofluid;
+            self.drag_magnet_mode = true;
             if prev_preset != ScenePreset::Ferrofluid {
                 FluidMaterialPreset::Ferrofluid.apply(&mut self.mesh_config);
                 if self.render_mode == RenderMode::Particles {
@@ -1360,8 +1363,11 @@ impl LiquidApp {
             self.fluid_preset = FluidPhysicsPreset::Water;
             self.fluid_preset.apply(&mut self.solver.config);
             self.solver.config.gravity = scene_gravity;
-            if was_ferro && self.mesh_config.preset == FluidMaterialPreset::Ferrofluid {
-                FluidMaterialPreset::ClearWater.apply(&mut self.mesh_config);
+            if was_ferro {
+                self.drag_magnet_mode = false;
+                if self.mesh_config.preset == FluidMaterialPreset::Ferrofluid {
+                    FluidMaterialPreset::ClearWater.apply(&mut self.mesh_config);
+                }
             }
         } else if self.fluid_preset != FluidPhysicsPreset::Water
             && self.fluid_preset != FluidPhysicsPreset::Custom
@@ -3912,6 +3918,23 @@ impl LiquidApp {
                 parts.push(format!("--wave-freq {:.2}", cfg.wave_frequency));
             }
         }
+        if (cfg.magnetic_strength - base_phys.magnetic_strength).abs() > 0.2 {
+            parts.push(format!("--magnetic-strength {:.1}", cfg.magnetic_strength));
+        }
+        if cfg.magnetic_strength > 0.1 {
+            if (cfg.magnetic_spikiness - base_phys.magnetic_spikiness).abs() > 0.02 {
+                parts.push(format!("--spikiness {:.2}", cfg.magnetic_spikiness));
+            }
+            if (cfg.magnetic_spike_freq - base_phys.magnetic_spike_freq).abs() > 0.3 {
+                parts.push(format!("--spike-density {:.1}", cfg.magnetic_spike_freq));
+            }
+            if (cfg.magnet_pos - base_phys.magnet_pos).length() > 0.01 {
+                parts.push(format!(
+                    "--magnet-pos {:.2},{:.2},{:.2}",
+                    cfg.magnet_pos.x, cfg.magnet_pos.y, cfg.magnet_pos.z
+                ));
+            }
+        }
 
         // Non-default camera framing
         let def_cam = Camera::default();
@@ -6057,6 +6080,30 @@ impl LiquidApp {
                 }
             });
 
+            ui.horizontal(|ui| {
+                if ui
+                    .selectable_label(self.drag_magnet_mode, "Move Magnet (Drag)")
+                    .on_hover_text("Left-drag directly in the viewport to slide the magnet pole under the fluid (Alt+Left-drag works anytime; Shift+Drag adjusts height in 3D)")
+                    .clicked()
+                {
+                    self.drag_magnet_mode = !self.drag_magnet_mode;
+                }
+                if ui
+                    .small_button("Center")
+                    .on_hover_text("Reset magnet pole position to center (0, -0.04, 0)")
+                    .clicked()
+                {
+                    self.solver.config.magnet_pos = Vec3::new(0.0, -0.04, 0.0);
+                }
+            });
+
+            ui.add(
+                egui::Slider::new(&mut self.solver.config.magnetic_spikiness, 0.0..=2.5)
+                    .text("Spikiness")
+                    .fixed_decimals(2),
+            )
+            .on_hover_text("Rosensweig spike sharpness & height (0.00 = smooth magnetic dome, 1.00 = classic spikes, 2.50 = razor needles)");
+
             ui.add(
                 egui::Slider::new(&mut self.solver.config.magnetic_strength, 0.0..=60.0)
                     .text("Field Strength")
@@ -6080,7 +6127,7 @@ impl LiquidApp {
             .on_hover_text("Optional oscillating field modulation causing spikes to breathe rhythmically");
 
             ui.add(
-                egui::Slider::new(&mut self.solver.config.magnet_pos.x, -0.55..=0.55)
+                egui::Slider::new(&mut self.solver.config.magnet_pos.x, -0.65..=0.65)
                     .text("Magnet X")
                     .suffix(" m")
                     .fixed_decimals(2),
@@ -6093,7 +6140,7 @@ impl LiquidApp {
             );
             if !self.is_2d {
                 ui.add(
-                    egui::Slider::new(&mut self.solver.config.magnet_pos.z, -0.55..=0.55)
+                    egui::Slider::new(&mut self.solver.config.magnet_pos.z, -0.65..=0.65)
                         .text("Magnet Z")
                         .suffix(" m")
                         .fixed_decimals(2),
@@ -8903,6 +8950,38 @@ impl eframe::App for LiquidApp {
                                 self.sim_speed = spd;
                             }
                         }
+
+                        if self.solver.config.magnetic_strength > 0.1 {
+                            ui.separator();
+                            if ui
+                                .selectable_label(self.drag_magnet_mode, "Drag Magnet")
+                                .on_hover_text(
+                                    "Left-drag in the viewport to slide the magnet pole under the ferrofluid (Alt+Left-drag works anytime; Shift+Drag raises/lowers in 3D)",
+                                )
+                                .clicked()
+                            {
+                                self.drag_magnet_mode = !self.drag_magnet_mode;
+                            }
+                            if ui
+                                .small_button("Center")
+                                .on_hover_text("Re-center magnet pole at (0, -0.04, 0)")
+                                .clicked()
+                            {
+                                self.solver.config.magnet_pos = Vec3::new(0.0, -0.04, 0.0);
+                            }
+                            ui.label("Spiky");
+                            ui.spacing_mut().slider_width = 48.0;
+                            ui.add(
+                                egui::Slider::new(
+                                    &mut self.solver.config.magnetic_spikiness,
+                                    0.0..=2.5,
+                                )
+                                .fixed_decimals(2),
+                            )
+                            .on_hover_text(
+                                "Rosensweig spike sharpness & height (0.00 = smooth dome, 1.00 = classic, 2.50 = razor)",
+                            );
+                        }
                     }
 
                     if bg_is_running {
@@ -9838,7 +9917,8 @@ impl eframe::App for LiquidApp {
                 let (rect, response) =
                     ui.allocate_exact_size(available_size, egui::Sense::click_and_drag());
 
-                let is_shift_held = ctx.input(|i| i.modifiers.shift);
+                let (is_shift_held, is_alt_held) =
+                    ctx.input(|i| (i.modifiers.shift, i.modifiers.alt));
                 let is_2d = self.is_2d;
 
                 if is_2d {
@@ -9860,7 +9940,9 @@ impl eframe::App for LiquidApp {
                 let fov_y = self.camera.fov_y;
                 let eye_pos = self.camera.eye_position();
 
-                // Handle Fluid Interaction (Left-Drag = Attract, Shift + Left-Drag = Repel)
+                // Handle Magnet Dragging or Fluid Interaction (Left-Drag = Move Magnet / Attract, Shift + Left-Drag = Repel)
+                let moving_magnet =
+                    (self.drag_magnet_mode || is_alt_held) && self.solver.config.magnetic_strength > 0.1;
                 if response.dragged_by(egui::PointerButton::Primary) {
                     if let Some(pointer_pos) = response
                         .interact_pointer_pos()
@@ -9874,8 +9956,40 @@ impl eframe::App for LiquidApp {
                             view,
                             proj,
                         );
-                        self.solver.mouse_ray = Some(ray);
-                        self.solver.mouse_force_mode = if is_shift_held { -1 } else { 1 };
+                        if moving_magnet {
+                            self.solver.mouse_force_mode = 0;
+                            let b = self.solver.bounds;
+                            if is_2d {
+                                if let Some(t) = ray.intersect_plane(Vec3::ZERO, Vec3::Z) {
+                                    let hit = ray.at(t);
+                                    self.solver.config.magnet_pos.x = hit
+                                        .x
+                                        .clamp((b.min.x + 0.04).max(-0.75), (b.max.x - 0.04).min(0.75));
+                                    self.solver.config.magnet_pos.y = hit.y.clamp(-0.20, 0.35);
+                                    self.solver.config.magnet_pos.z = 0.0;
+                                }
+                            } else if is_shift_held {
+                                let dy = -response.drag_delta().y * 0.0025;
+                                self.solver.config.magnet_pos.y =
+                                    (self.solver.config.magnet_pos.y + dy).clamp(-0.20, 0.35);
+                            } else {
+                                let plane_y = b.min.y;
+                                if let Some(t) =
+                                    ray.intersect_plane(Vec3::new(0.0, plane_y, 0.0), Vec3::Y)
+                                {
+                                    let hit = ray.at(t);
+                                    self.solver.config.magnet_pos.x = hit
+                                        .x
+                                        .clamp((b.min.x + 0.04).max(-0.75), (b.max.x - 0.04).min(0.75));
+                                    self.solver.config.magnet_pos.z = hit
+                                        .z
+                                        .clamp((b.min.z + 0.04).max(-0.75), (b.max.z - 0.04).min(0.75));
+                                }
+                            }
+                        } else {
+                            self.solver.mouse_ray = Some(ray);
+                            self.solver.mouse_force_mode = if is_shift_held { -1 } else { 1 };
+                        }
                     }
                 } else {
                     self.solver.mouse_force_mode = 0;
@@ -10123,6 +10237,75 @@ impl eframe::App for LiquidApp {
                         callback: Arc::new(callback),
                     });
                 }
+
+                // Magnet Pole Gizmo Overlay (visible whenever ferrofluid magnetic field is active)
+                if self.solver.config.magnetic_strength > 0.1 {
+                    let project_pt = |p3: Vec3| -> Option<egui::Pos2> {
+                        let clip = view_proj * p3.extend(1.0);
+                        if clip.w <= 1e-4 {
+                            return None;
+                        }
+                        let ndc = clip.truncate() / clip.w;
+                        Some(egui::pos2(
+                            rect.min.x + (ndc.x * 0.5 + 0.5) * rect.width(),
+                            rect.min.y + (0.5 - ndc.y * 0.5) * rect.height(),
+                        ))
+                    };
+
+                    let mp = self.solver.config.magnet_pos;
+                    let draw_p = Vec3::new(
+                        mp.x,
+                        if is_2d { mp.y } else { mp.y.max(bounds.min.y + 0.004) },
+                        if is_2d { 0.0 } else { mp.z },
+                    );
+                    let painter = ui.painter().with_clip_rect(rect);
+                    let ring_col = if self.drag_magnet_mode {
+                        egui::Color32::from_rgb(248, 92, 92)
+                    } else {
+                        egui::Color32::from_rgba_unmultiplied(235, 118, 108, 195)
+                    };
+                    let ring_r = 0.085f32;
+                    let segs = 28usize;
+                    let mut pts = Vec::with_capacity(segs + 1);
+                    for s in 0..=segs {
+                        let a = (s as f32 / segs as f32) * std::f32::consts::TAU;
+                        let wp = if is_2d {
+                            draw_p + Vec3::new(a.cos() * ring_r, a.sin() * ring_r, 0.0)
+                        } else {
+                            draw_p + Vec3::new(a.cos() * ring_r, 0.0, a.sin() * ring_r)
+                        };
+                        if let Some(sp) = project_pt(wp) {
+                            pts.push(sp);
+                        }
+                    }
+                    if pts.len() >= 4 {
+                        painter.add(egui::Shape::line(
+                            pts,
+                            egui::Stroke::new(
+                                if self.drag_magnet_mode { 2.2_f32 } else { 1.5_f32 },
+                                ring_col,
+                            ),
+                        ));
+                    }
+                    if let Some(c) = project_pt(draw_p) {
+                        painter.circle_filled(c, 4.0, ring_col);
+                        painter.circle_stroke(
+                            c,
+                            7.5,
+                            egui::Stroke::new(
+                                1.2_f32,
+                                egui::Color32::from_rgba_unmultiplied(255, 255, 255, 175),
+                            ),
+                        );
+                        painter.text(
+                            c + egui::vec2(10.0, -10.0),
+                            egui::Align2::LEFT_CENTER,
+                            if self.drag_magnet_mode { "N (Drag)" } else { "N" },
+                            egui::FontId::proportional(11.0),
+                            ring_col,
+                        );
+                    }
+                }
             });
 
         // 5. Extreme Quality Confirmation Modal Pop-up
@@ -10213,8 +10396,9 @@ impl eframe::App for LiquidApp {
                                 ("P", "Quick-save Studio PNG screenshot to exports/"),
                                 ("Left / Right", "Step rendered animation frame in Render View"),
                                 ("? / F1", "Show / hide this shortcuts window"),
-                                ("Left-Drag", "Attract fluid toward cursor ray"),
-                                ("Shift + Left-Drag", "Repel fluid away from cursor ray"),
+                                ("Left-Drag", "Attract fluid (or move magnet in Move Magnet mode)"),
+                                ("Alt + Left-Drag", "Move ferrofluid magnet pole directly"),
+                                ("Shift + Left-Drag", "Repel fluid (or adjust magnet Y in Move Magnet 3D)"),
                                 ("Right-Drag", "Orbit 3D camera around target"),
                                 ("Middle-Drag", "Pan camera target"),
                                 ("Mouse Wheel", "Zoom camera in / out"),

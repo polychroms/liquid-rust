@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="color-scheme" content="dark light">
     <title>LiquidRust Studio — Real-Time 2D/3D Fluid Simulator</title>
-    <link rel="stylesheet" href="css/style.css?v=20261208b">
+    <link rel="stylesheet" href="css/style.css?v=20261218b">
 </head>
 <body>
     <canvas id="glcanvas"></canvas>
@@ -15,7 +15,7 @@
         <div class="logo">
             <span class="logo-icon">🌊</span>
             <div class="logo-stack">
-                <span class="logo-title">LiquidRust <span class="studio-tag">STUDIO</span> <a class="version-tag" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.3.0" target="_blank" rel="noopener" title="View Liquid Rust v1.3.0 Release">v1.3.0</a></span>
+                <span class="logo-title">LiquidRust <span class="studio-tag">STUDIO</span> <a class="version-tag" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.4.0" target="_blank" rel="noopener" title="View Liquid Rust v1.4.0 Release">v1.4.0</a></span>
                 <small id="badge-backend" class="badge-backend webgpu">⚡ WebGPU</small>
             </div>
         </div>
@@ -75,6 +75,18 @@
             <span class="stat-badge stat-step-pill"><strong id="stat-step-time">0.0 ms</strong></span>
         </div>
     </header>
+
+    <!-- Floating Ferrofluid Quick Bar (visible when Magnetic Field is active) -->
+    <div id="magnet-hud" class="magnet-hud" hidden>
+        <button id="btn-hud-drag-magnet" class="btn-chip active" type="button" title="Left-drag in the viewport to slide the magnet pole under the ferrofluid (Alt+Left-drag works anytime; Shift+Drag raises/lowers in 3D)">🧲 Move Magnet</button>
+        <button id="btn-hud-center-magnet" class="btn-chip" type="button" title="Re-center magnet pole at (0, -0.04, 0)">🎯 Center</button>
+        <div class="magnet-hud-sep"></div>
+        <label class="magnet-hud-slider" for="slider-hud-spikiness" title="Rosensweig spike sharpness &amp; height (0 = smooth dome, 1.0 = classic, 2.5 = razor)">
+            <span>Spikiness</span>
+            <input type="range" id="slider-hud-spikiness" min="0.0" max="2.5" step="0.05" value="1.0">
+            <span id="val-hud-spikiness" class="badge">1.00</span>
+        </label>
+    </div>
 
     <!-- Left Studio Inspector Panel -->
     <aside class="sidebar">
@@ -237,6 +249,17 @@
                             <button id="btn-mag-steady" class="btn-chip" type="button" title="Steady DC Neodymium Pole">Steady</button>
                             <button id="btn-mag-pulse" class="btn-chip" type="button" title="Oscillating AC Magnetic Spikes">AC Pulse</button>
                         </div>
+                        <div class="speed-presets">
+                            <button id="btn-mag-drag" class="btn-chip" type="button" title="Left-drag in the viewport to slide the magnet pole (Alt+Left-drag works anytime)">🧲 Move Magnet</button>
+                            <button id="btn-mag-center" class="btn-chip" type="button" title="Reset magnet pole to center (0, -0.04, 0)">🎯 Center</button>
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-label">
+                                <span title="Rosensweig spike sharpness &amp; height (0.00 = smooth dome, 1.00 = classic, 2.50 = razor needles)">Spikiness</span>
+                                <span id="val-mag-spikiness" class="badge">1.00</span>
+                            </div>
+                            <input type="range" id="slider-mag-spikiness" min="0.0" max="2.5" step="0.05" value="1.0">
+                        </div>
                         <div class="slider-group">
                             <div class="slider-label">
                                 <span title="Kelvin body force &amp; Rosensweig normal-field spike strength">Field Strength</span>
@@ -263,7 +286,7 @@
                                 <span>Magnet X</span>
                                 <span id="val-mag-x" class="badge">0.00 m</span>
                             </div>
-                            <input type="range" id="slider-mag-x" min="-0.55" max="0.55" step="0.02" value="0.0">
+                            <input type="range" id="slider-mag-x" min="-0.65" max="0.65" step="0.02" value="0.0">
                         </div>
                         <div class="slider-group">
                             <div class="slider-label">
@@ -277,7 +300,7 @@
                                 <span>Magnet Z (3D)</span>
                                 <span id="val-mag-z" class="badge">0.00 m</span>
                             </div>
-                            <input type="range" id="slider-mag-z" min="-0.55" max="0.55" step="0.02" value="0.0">
+                            <input type="range" id="slider-mag-z" min="-0.65" max="0.65" step="0.02" value="0.0">
                         </div>
                     </div>
                 </div>
@@ -457,12 +480,12 @@
         <!-- Pinned OS-Aware Native App Download Card -->
         <div class="download-card">
             <div class="download-top">
-                <span class="download-title">🖥 Native App <span class="card-version-pill">v1.3.0</span></span>
+                <span class="download-title">🖥 Native App <span class="card-version-pill">v1.4.0</span></span>
                 <span id="download-os-label" class="os-pill">Detecting OS…</span>
             </div>
             <p class="download-desc">Full-speed Vulkan/Metal GPU solver + 3D surface-mesh CLI renderer.</p>
-            <a id="btn-download-app" class="btn-download" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.3.0" target="_blank" rel="noopener">
-                ⬇ Download LiquidRust v1.3.0
+            <a id="btn-download-app" class="btn-download" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.4.0" target="_blank" rel="noopener">
+                ⬇ Download LiquidRust v1.4.0
             </a>
             <div id="download-alt-links" class="download-alt-links"></div>
         </div>
@@ -490,6 +513,6 @@
         </div>
     </div>
 
-    <script type="module" src="js/app.js?v=20261218a"></script>
+    <script type="module" src="js/app.js?v=20261218b"></script>
 </body>
 </html>

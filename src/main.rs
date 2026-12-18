@@ -185,6 +185,22 @@ struct Args {
     #[arg(long, help_heading = "Fluid Physics & Solver")]
     max_velocity: Option<f32>,
 
+    /// Ferrofluid magnetic field strength [0.0..80.0; 0.0 = off]
+    #[arg(long, help_heading = "Fluid Physics & Solver")]
+    magnetic_strength: Option<f32>,
+
+    /// Ferrofluid Rosensweig spike sharpness & height [0.0 = smooth dome, 1.0 = classic, 2.5 = razor]
+    #[arg(long, alias = "magnetic-spikiness", help_heading = "Fluid Physics & Solver")]
+    spikiness: Option<f32>,
+
+    /// Ferrofluid Rosensweig spike spatial frequency k in rad/m [6.0..60.0; default: 26.0]
+    #[arg(long, alias = "magnetic-spike-freq", help_heading = "Fluid Physics & Solver")]
+    spike_density: Option<f32>,
+
+    /// Ferrofluid magnet pole world position 'x,y,z' (e.g. '0.2,-0.04,0.1')
+    #[arg(long, allow_hyphen_values = true, help_heading = "Fluid Physics & Solver")]
+    magnet_pos: Option<String>,
+
     // ======================== VISUALS, ENVIRONMENT & CAMERA ========================
     /// Fluid rendering representation: 'particles' (SPH spheres) or 'mesh' (3D Marching Cubes surface mesh) [default: particles]
     #[arg(long, help_heading = "Visuals, Environment & Camera")]
@@ -825,6 +841,21 @@ fn apply_cli_physics_overrides(
     }
     if let Some(wf) = args.wave_freq {
         config.wave_frequency = wf.clamp(0.05, 10.0);
+    }
+    if let Some(ms) = args.magnetic_strength {
+        config.magnetic_strength = ms.clamp(0.0, 80.0);
+    }
+    if let Some(spk) = args.spikiness {
+        config.magnetic_spikiness = spk.clamp(0.0, 2.5);
+    }
+    if let Some(sd) = args.spike_density {
+        config.magnetic_spike_freq = sd.clamp(6.0, 60.0);
+    }
+    if let Some(ref mp_str) = args.magnet_pos {
+        match parse_vec3(mp_str) {
+            Ok(p) => config.magnet_pos = p,
+            Err(e) => eprintln!("Warning: invalid --magnet-pos '{}': {}", mp_str, e),
+        }
     }
 }
 

@@ -113,6 +113,7 @@ pub struct SolverConfigDto {
     pub magnetic_strength: f32,
     pub magnet_pos: [f32; 3],
     pub magnetic_spike_freq: f32,
+    pub magnetic_spikiness: f32,
     pub magnetic_pulse_hz: f32,
 }
 
@@ -145,6 +146,7 @@ impl SolverConfigDto {
             magnetic_strength: c.magnetic_strength,
             magnet_pos: c.magnet_pos.to_array(),
             magnetic_spike_freq: c.magnetic_spike_freq,
+            magnetic_spikiness: c.magnetic_spikiness,
             magnetic_pulse_hz: c.magnetic_pulse_hz,
         }
     }
@@ -171,6 +173,7 @@ impl SolverConfigDto {
             magnetic_strength: self.magnetic_strength.clamp(0.0, 80.0),
             magnet_pos: Vec3::from_array(self.magnet_pos),
             magnetic_spike_freq: self.magnetic_spike_freq.clamp(6.0, 60.0),
+            magnetic_spikiness: self.magnetic_spikiness.clamp(0.0, 2.5),
             magnetic_pulse_hz: self.magnetic_pulse_hz.clamp(0.0, 8.0),
         }
     }

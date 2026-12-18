@@ -943,7 +943,12 @@ impl GpuSphSolver {
                 config.magnet_pos.z,
                 mag_strength_eff,
             ],
-            magnetic_params: [config.magnetic_spike_freq.clamp(6.0, 60.0), 0.0, 0.0, 0.0],
+            magnetic_params: [
+                config.magnetic_spike_freq.clamp(6.0, 60.0),
+                config.magnetic_spikiness.clamp(0.0, 2.5),
+                0.0,
+                0.0,
+            ],
         };
 
         self.queue.write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&uniforms));

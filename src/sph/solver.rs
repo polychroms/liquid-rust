@@ -414,6 +414,7 @@ impl FluidPhysicsPreset {
                 config.magnetic_strength = 28.0;
                 config.magnet_pos = Vec3::new(0.0, -0.04, 0.0);
                 config.magnetic_spike_freq = 26.0;
+                config.magnetic_spikiness = 1.0;
                 config.magnetic_pulse_hz = 0.0;
                 if config.gravity.length_squared() < 1e-4 {
                     config.gravity = Vec3::new(0.0, -9.81, 0.0);
@@ -431,19 +432,22 @@ pub fn compute_ferrofluid_accel(
     magnet_pos: Vec3,
     effective_strength: f32,
     spike_freq: f32,
+    spikiness: f32,
     is_2d: bool,
 ) -> Vec3 {
     if effective_strength <= 1e-4 {
         return Vec3::ZERO;
     }
 
+    let spk = spikiness.clamp(0.0, 2.5);
     let dx = pos.x - magnet_pos.x;
     let dz = if is_2d { 0.0 } else { pos.z - magnet_pos.z };
     let dy = (pos.y - magnet_pos.y).max(0.02);
 
     let r_horiz2 = dx * dx + dz * dz;
     let env_r = (-r_horiz2 / (2.0 * 0.44 * 0.44)).exp();
-    let env_y = (-dy / 0.50).exp();
+    let h_decay = 0.42 + 0.10 * spk;
+    let env_y = (-dy / h_decay).exp();
     let env = env_r * env_y;
 
     let k = spike_freq.clamp(6.0, 60.0);
@@ -462,17 +466,21 @@ pub fn compute_ferrofluid_accel(
     };
 
     // Narrow crest acceptance with height so spikes taper smoothly into conical Rosensweig peaks.
-    let h_frac = ((dy - 0.06) / 0.42).clamp(0.0, 1.0);
-    let thresh = 0.05 + 0.72 * h_frac;
+    let max_h = 0.40 + 0.14 * spk;
+    let h_frac = ((dy - 0.06) / (0.34 + 0.10 * spk)).clamp(0.0, 1.0);
+    let thresh = 0.05 + (0.64 + 0.08 * spk.min(2.0)) * h_frac;
     let cone_crest = ((mode - thresh) / (1.0 - thresh).max(0.1)).clamp(0.0, 1.0);
     let base_crest = ((mode - 0.05) / 0.95).clamp(0.0, 1.0);
-    let height_taper = (1.0 - dy / 0.52).clamp(-0.25, 1.0);
+    let height_taper = (1.0 - dy / max_h).clamp(-0.25, 1.0);
 
-    let f_lift_y = effective_strength * env * (cone_crest * cone_crest) * height_taper * 1.55;
+    let f_lift_y = effective_strength * env * (cone_crest * cone_crest) * height_taper * 1.55 * spk;
+    let dome_blend = (1.0 - spk).clamp(0.0, 1.0);
+    let f_dome_y =
+        effective_strength * env * dome_blend * 0.55 * (1.0 - dy / 0.36).clamp(-0.2, 1.0);
     let valley = (-mode).max(0.0);
-    let f_valley_y = -effective_strength * env * (0.22 + 0.65 * valley);
+    let f_valley_y = -effective_strength * env * (0.22 + 0.65 * valley * spk);
 
-    let pinch_scale = effective_strength * env * (0.35 + 0.85 * base_crest) * (0.95 / k);
+    let pinch_scale = effective_strength * env * (0.35 + 0.85 * base_crest) * (0.95 / k) * spk;
     let mut fx = gx * pinch_scale;
     let mut fz = gz * pinch_scale;
 
@@ -487,8 +495,8 @@ pub fn compute_ferrofluid_accel(
         fz += (-dz / r_hor) * inward;
     }
 
-    let f = Vec3::new(fx, f_lift_y + f_valley_y, if is_2d { 0.0 } else { fz });
-    f.clamp_length_max(85.0)
+    let f = Vec3::new(fx, f_lift_y + f_dome_y + f_valley_y, if is_2d { 0.0 } else { fz });
+    f.clamp_length_max(95.0)
 }
 
 #[derive(Clone, Debug)]
@@ -513,6 +521,7 @@ pub struct SolverConfig {
     pub magnetic_strength: f32,   // Ferrofluid magnetic field strength (0.0 = off)
     pub magnet_pos: Vec3,         // World-space dipole pole position (typically beneath floor)
     pub magnetic_spike_freq: f32, // Rosensweig spike wavenumber k (rad/m)
+    pub magnetic_spikiness: f32,  // Spike sharpness & height scale [0.0 = smooth dome, 1.0 = classic, 2.5 = razor]
     pub magnetic_pulse_hz: f32,   // Optional AC field modulation frequency in Hz (0.0 = steady DC)
 }
 
@@ -544,6 +553,7 @@ impl Default for SolverConfig {
             magnetic_strength: 0.0,
             magnet_pos: Vec3::new(0.0, -0.04, 0.0),
             magnetic_spike_freq: 26.0,
+            magnetic_spikiness: 1.0,
             magnetic_pulse_hz: 0.0,
         }
     }
@@ -814,6 +824,7 @@ impl SphSolver {
         };
         let magnet_pos = self.config.magnet_pos;
         let mag_spike_freq = self.config.magnetic_spike_freq;
+        let mag_spikiness = self.config.magnetic_spikiness;
 
         // Precompute planar mouse hit in 2D mode
         let mouse_hit_2d = if is_2d && mouse_mode != 0 {
@@ -871,6 +882,7 @@ impl SphSolver {
                 magnet_pos,
                 mag_strength_eff,
                 mag_spike_freq,
+                mag_spikiness,
                 is_2d,
             );
 
@@ -1411,6 +1423,7 @@ mod ferrofluid_tests {
             Vec3::new(0.0, -0.04, 0.0),
             0.0,
             26.0,
+            1.0,
             false,
         );
         assert_eq!(f, Vec3::ZERO);
@@ -1420,22 +1433,34 @@ mod ferrofluid_tests {
     fn test_ferrofluid_crest_lifts_and_flank_pinches_inward() {
         let magnet = Vec3::new(0.0, -0.04, 0.0);
         let at_center_crest =
-            compute_ferrofluid_accel(Vec3::new(0.0, 0.12, 0.0), magnet, 28.0, 26.0, false);
+            compute_ferrofluid_accel(Vec3::new(0.0, 0.12, 0.0), magnet, 28.0, 26.0, 1.0, false);
         assert!(
             at_center_crest.y > 9.81,
             "central Rosensweig crest should overcome gravity, got {}",
             at_center_crest.y
         );
 
+        let smooth_dome =
+            compute_ferrofluid_accel(Vec3::new(0.0, 0.12, 0.0), magnet, 28.0, 26.0, 0.0, false);
+        let razor_crest =
+            compute_ferrofluid_accel(Vec3::new(0.0, 0.12, 0.0), magnet, 28.0, 26.0, 2.2, false);
+        assert!(
+            razor_crest.y > at_center_crest.y && at_center_crest.y > smooth_dome.y,
+            "higher spikiness should monotonically increase spike lift: dome={} classic={} razor={}",
+            smooth_dome.y,
+            at_center_crest.y,
+            razor_crest.y
+        );
+
         // Halfway down a spike flank: lateral pinch + Kelvin centering should pull back toward x=0
         let flank =
-            compute_ferrofluid_accel(Vec3::new(0.05, 0.12, 0.0), magnet, 28.0, 26.0, false);
+            compute_ferrofluid_accel(Vec3::new(0.05, 0.12, 0.0), magnet, 28.0, 26.0, 1.0, false);
         assert!(
             flank.x < 0.0,
             "spike flank should experience inward lateral pinch, got {}",
             flank.x
         );
-        assert!(flank.length() <= 85.001);
+        assert!(flank.length() <= 95.001);
     }
 
     #[test]
@@ -1445,6 +1470,7 @@ mod ferrofluid_tests {
             Vec3::new(0.0, -0.04, 0.0),
             30.0,
             26.0,
+            1.8,
             true,
         );
         assert_eq!(f.z, 0.0);

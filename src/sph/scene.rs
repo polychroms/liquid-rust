@@ -380,6 +380,7 @@ impl SceneGenerator {
                     solver.config.magnetic_strength = 28.0;
                     solver.config.magnet_pos = Vec3::new(0.0, -0.04, 0.0);
                     solver.config.magnetic_spike_freq = 26.0;
+                    solver.config.magnetic_spikiness = 1.0;
                     solver.config.magnetic_pulse_hz = 0.0;
 
                     let pool = Self::spawn_block(
@@ -575,6 +576,7 @@ impl SceneGenerator {
                     solver.config.magnetic_strength = 28.0;
                     solver.config.magnet_pos = Vec3::new(0.0, -0.04, 0.0);
                     solver.config.magnetic_spike_freq = 26.0;
+                    solver.config.magnetic_spikiness = 1.0;
                     solver.config.magnetic_pulse_hz = 0.0;
 
                     let pool = Self::spawn_block(

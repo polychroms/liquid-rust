@@ -4,14 +4,14 @@
 
 import { Vec3, Ray } from './math.js?v=20261113b';
 import { Camera } from './camera.js?v=20261113b';
-import { PbfSolver, ScenePreset } from './pbf-solver.js?v=20261218a';
-import { GlRenderer } from './gl-renderer.js?v=20261120b';
-import { WebGpuSolver } from './webgpu-solver.js?v=20261218a';
-import { WebGpuRenderer } from './webgpu-renderer.js?v=20261218a';
+import { PbfSolver, ScenePreset } from './pbf-solver.js?v=20261218b';
+import { GlRenderer } from './gl-renderer.js?v=20261218b';
+import { WebGpuSolver } from './webgpu-solver.js?v=20261218b';
+import { WebGpuRenderer } from './webgpu-renderer.js?v=20261218b';
 
 const RELEASE_LATEST = 'https://github.com/polychroms/liquid-rust/releases/latest';
 const RELEASE_DL = `${RELEASE_LATEST}/download`;
-const RELEASE_VER_DL = 'https://github.com/polychroms/liquid-rust/releases/download/v1.3.0';
+const RELEASE_VER_DL = 'https://github.com/polychroms/liquid-rust/releases/download/v1.4.0';
 const ANDROID_APK_URL = `${RELEASE_DL}/liquid-rust-android.apk`;
 const IOS_IPA_URL = `${RELEASE_DL}/liquid-rust-ios.ipa`;
 
@@ -82,6 +82,7 @@ class LiquidApp {
         this.lastPointerX = 0;
         this.lastPointerY = 0;
         this.isShiftHeld = false;
+        this.dragMagnetMode = false;
 
         // Rolling telemetry window
         this.fpsFrameCount = 0;
@@ -196,8 +197,15 @@ class LiquidApp {
         this.solver.setQuality(quality);
         this.camera.reset(is2D);
         this.solver.loadPreset(this.currentPreset);
-        if (this.currentPreset === ScenePreset.FERROFLUID && this.applyMaterialPreset) {
-            this.applyMaterialPreset('ferrofluid');
+        if (this.currentPreset === ScenePreset.FERROFLUID) {
+            this.dragMagnetMode = true;
+            const urlSpk = parseFloat(urlParams.get('spikiness'));
+            if (Number.isFinite(urlSpk)) {
+                this.solver.magneticSpikiness = Math.min(2.5, Math.max(0.0, urlSpk));
+            }
+            if (this.applyMaterialPreset) {
+                this.applyMaterialPreset('ferrofluid');
+            }
         }
         this.syncObstacleFromSolver();
         this.syncKernelReadout();
@@ -245,8 +253,13 @@ class LiquidApp {
 
         const magStr = this.solver.magneticStrength || 0.0;
         const magFreq = this.solver.magneticSpikeFreq || 26.0;
+        const magSpk = this.solver.magneticSpikiness ?? 1.0;
         const magPulse = this.solver.magneticPulseHz || 0.0;
         const magPos = this.solver.magnetPos || { x: 0, y: -0.04, z: 0 };
+        document.getElementById('slider-mag-spikiness').value = magSpk;
+        document.getElementById('val-mag-spikiness').textContent = magSpk.toFixed(2);
+        document.getElementById('slider-hud-spikiness').value = magSpk;
+        document.getElementById('val-hud-spikiness').textContent = magSpk.toFixed(2);
         document.getElementById('slider-mag-strength').value = magStr;
         document.getElementById('val-mag-strength').textContent = magStr.toFixed(1);
         document.getElementById('slider-mag-freq').value = magFreq;
@@ -262,6 +275,9 @@ class LiquidApp {
         document.getElementById('btn-mag-off').classList.toggle('active', magStr <= 0.1);
         document.getElementById('btn-mag-steady').classList.toggle('active', magStr > 0.1 && magPulse <= 0.05);
         document.getElementById('btn-mag-pulse').classList.toggle('active', magStr > 0.1 && magPulse > 0.05);
+        document.getElementById('btn-mag-drag').classList.toggle('active', this.dragMagnetMode);
+        document.getElementById('btn-hud-drag-magnet').classList.toggle('active', this.dragMagnetMode);
+        document.getElementById('magnet-hud').hidden = magStr <= 0.1;
     }
 
     updateStats(fps = null) {
@@ -444,14 +460,17 @@ class LiquidApp {
             this.currentPreset = e.target.value;
             if (this.solver) {
                 this.solver.loadPreset(this.currentPreset);
-                if (this.currentPreset === ScenePreset.FERROFLUID && this.applyMaterialPreset) {
-                    this.applyMaterialPreset('ferrofluid');
-                } else if (
-                    prevPreset === ScenePreset.FERROFLUID &&
-                    document.getElementById('mat-preset').value === 'ferrofluid' &&
-                    this.applyMaterialPreset
-                ) {
-                    this.applyMaterialPreset('water');
+                if (this.currentPreset === ScenePreset.FERROFLUID) {
+                    this.dragMagnetMode = true;
+                    if (this.applyMaterialPreset) this.applyMaterialPreset('ferrofluid');
+                } else if (prevPreset === ScenePreset.FERROFLUID) {
+                    this.dragMagnetMode = false;
+                    if (
+                        document.getElementById('mat-preset').value === 'ferrofluid' &&
+                        this.applyMaterialPreset
+                    ) {
+                        this.applyMaterialPreset('water');
+                    }
                 }
                 this.syncObstacleFromSolver();
                 this.updateStats();
@@ -540,10 +559,35 @@ class LiquidApp {
         });
 
         // Magnetic Field (Ferrofluid) Controls
+        const toggleDragMagnet = () => {
+            this.dragMagnetMode = !this.dragMagnetMode;
+            this.syncObstacleFromSolver();
+        };
+        const centerMagnet = () => {
+            if (!this.solver) return;
+            this.solver.magnetPos.set(0.0, -0.04, 0.0);
+            this.syncObstacleFromSolver();
+        };
+        const setSpikiness = (v) => {
+            if (this.solver) this.solver.magneticSpikiness = v;
+            document.getElementById('slider-mag-spikiness').value = v;
+            document.getElementById('val-mag-spikiness').textContent = v.toFixed(2);
+            document.getElementById('slider-hud-spikiness').value = v;
+            document.getElementById('val-hud-spikiness').textContent = v.toFixed(2);
+        };
+
+        document.getElementById('btn-mag-drag').addEventListener('click', toggleDragMagnet);
+        document.getElementById('btn-hud-drag-magnet').addEventListener('click', toggleDragMagnet);
+        document.getElementById('btn-mag-center').addEventListener('click', centerMagnet);
+        document.getElementById('btn-hud-center-magnet').addEventListener('click', centerMagnet);
+        document.getElementById('slider-mag-spikiness').addEventListener('input', (e) => setSpikiness(parseFloat(e.target.value)));
+        document.getElementById('slider-hud-spikiness').addEventListener('input', (e) => setSpikiness(parseFloat(e.target.value)));
+
         document.getElementById('btn-mag-off').addEventListener('click', () => {
             if (!this.solver) return;
             this.solver.magneticStrength = 0.0;
             this.solver.magneticPulseHz = 0.0;
+            this.dragMagnetMode = false;
             this.syncObstacleFromSolver();
         });
         document.getElementById('btn-mag-steady').addEventListener('click', () => {
@@ -561,11 +605,7 @@ class LiquidApp {
         document.getElementById('slider-mag-strength').addEventListener('input', (e) => {
             const v = parseFloat(e.target.value);
             if (this.solver) this.solver.magneticStrength = v;
-            document.getElementById('val-mag-strength').textContent = v.toFixed(1);
-            const pulse = this.solver ? this.solver.magneticPulseHz : 0.0;
-            document.getElementById('btn-mag-off').classList.toggle('active', v <= 0.1);
-            document.getElementById('btn-mag-steady').classList.toggle('active', v > 0.1 && pulse <= 0.05);
-            document.getElementById('btn-mag-pulse').classList.toggle('active', v > 0.1 && pulse > 0.05);
+            this.syncObstacleFromSolver();
         });
         document.getElementById('slider-mag-freq').addEventListener('input', (e) => {
             const v = parseFloat(e.target.value);
@@ -975,8 +1015,12 @@ class LiquidApp {
             this.lastPointerY = e.clientY;
 
             if (this.solver) {
-                // Left Drag = Attract (1), Shift + Left Drag = Repel (-1)
-                if (e.button === 0) {
+                const moveMag = (this.dragMagnetMode || !!e.altKey) && this.solver.magneticStrength > 0.1;
+                if (e.button === 0 && moveMag) {
+                    this.solver.mouseForceMode = 0;
+                    this.dragMagnetToPointer(e.clientX, e.clientY, 0, this.isShiftHeld);
+                } else if (e.button === 0) {
+                    // Left Drag = Attract (1), Shift + Left Drag = Repel (-1)
                     this.solver.mouseForceMode = this.isShiftHeld ? -1 : 1;
                     this.updateMouseRay(e.clientX, e.clientY);
                 } else {
@@ -1001,8 +1045,14 @@ class LiquidApp {
             this.lastPointerY = e.clientY;
 
             if (this.pointerButton === 0) {
-                this.solver.mouseForceMode = this.isShiftHeld ? -1 : 1;
-                this.updateMouseRay(e.clientX, e.clientY);
+                const moveMag = (this.dragMagnetMode || !!e.altKey) && this.solver.magneticStrength > 0.1;
+                if (moveMag) {
+                    this.solver.mouseForceMode = 0;
+                    this.dragMagnetToPointer(e.clientX, e.clientY, dy, this.isShiftHeld);
+                } else {
+                    this.solver.mouseForceMode = this.isShiftHeld ? -1 : 1;
+                    this.updateMouseRay(e.clientX, e.clientY);
+                }
             } else if (this.pointerButton === 1) {
                 // Middle-Click Drag: always pan camera
                 this.camera.pan(dx, dy);
@@ -1039,7 +1089,10 @@ class LiquidApp {
                 const dy = e.touches[0].clientY - this.lastPointerY;
                 this.lastPointerX = e.touches[0].clientX;
                 this.lastPointerY = e.touches[0].clientY;
-                if (this.solver.is2D) {
+                if (this.dragMagnetMode && this.solver.magneticStrength > 0.1) {
+                    e.preventDefault();
+                    this.dragMagnetToPointer(e.touches[0].clientX, e.touches[0].clientY, dy, false);
+                } else if (this.solver.is2D) {
                     this.camera.pan(dx, dy);
                 } else {
                     this.camera.rotate(dx * 0.006, -dy * 0.006);
@@ -1060,8 +1113,7 @@ class LiquidApp {
         });
     }
 
-    updateMouseRay(clientX, clientY) {
-        if (!this.solver) return;
+    computePointerRay(clientX, clientY) {
         const rect = this.canvas.getBoundingClientRect();
         const x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
         const y = -(((clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
@@ -1076,7 +1128,50 @@ class LiquidApp {
 
         const origin = new Vec3(pNear.x, pNear.y, pNear.z);
         const dir = new Vec3(pFar.x - pNear.x, pFar.y - pNear.y, pFar.z - pNear.z).normalize();
-        this.solver.mouseRay = new Ray(origin, dir);
+        return new Ray(origin, dir);
+    }
+
+    dragMagnetToPointer(clientX, clientY, dyPx = 0, shiftHeld = false) {
+        if (!this.solver) return;
+        const bMin = this.solver.bounds.min;
+        const bMax = this.solver.bounds.max;
+        if (!this.solver.is2D && shiftHeld) {
+            this.solver.magnetPos.y = Math.min(0.35, Math.max(-0.20, this.solver.magnetPos.y - dyPx * 0.0025));
+        } else {
+            const ray = this.computePointerRay(clientX, clientY);
+            if (this.solver.is2D) {
+                if (Math.abs(ray.direction.z) > 1e-5) {
+                    const t = -ray.origin.z / ray.direction.z;
+                    if (t > 0) {
+                        const hx = ray.origin.x + ray.direction.x * t;
+                        const hy = ray.origin.y + ray.direction.y * t;
+                        this.solver.magnetPos.x = Math.min(Math.min(0.65, bMax.x - 0.04), Math.max(Math.max(-0.65, bMin.x + 0.04), hx));
+                        this.solver.magnetPos.y = Math.min(0.35, Math.max(-0.20, hy));
+                        this.solver.magnetPos.z = 0.0;
+                    }
+                }
+            } else if (Math.abs(ray.direction.y) > 1e-5) {
+                const t = (bMin.y - ray.origin.y) / ray.direction.y;
+                if (t > 0) {
+                    const hx = ray.origin.x + ray.direction.x * t;
+                    const hz = ray.origin.z + ray.direction.z * t;
+                    this.solver.magnetPos.x = Math.min(Math.min(0.65, bMax.x - 0.04), Math.max(Math.max(-0.65, bMin.x + 0.04), hx));
+                    this.solver.magnetPos.z = Math.min(Math.min(0.65, bMax.z - 0.04), Math.max(Math.max(-0.65, bMin.z + 0.04), hz));
+                }
+            }
+        }
+        const mp = this.solver.magnetPos;
+        document.getElementById('slider-mag-x').value = mp.x;
+        document.getElementById('val-mag-x').textContent = mp.x.toFixed(2) + ' m';
+        document.getElementById('slider-mag-y').value = mp.y;
+        document.getElementById('val-mag-y').textContent = mp.y.toFixed(2) + ' m';
+        document.getElementById('slider-mag-z').value = mp.z;
+        document.getElementById('val-mag-z').textContent = mp.z.toFixed(2) + ' m';
+    }
+
+    updateMouseRay(clientX, clientY) {
+        if (!this.solver) return;
+        this.solver.mouseRay = this.computePointerRay(clientX, clientY);
     }
 
     transformVec4(mat, v) {

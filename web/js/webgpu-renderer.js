@@ -2,7 +2,7 @@
 // Zero-copy GPU rendering directly from the compute storage buffer with cached BindGroups,
 // zero per-frame JS heap allocations, 3D studio floor grid, and glossy Fresnel shading.
 
-import { PBF_RENDER_WGSL, WIREFRAME_WGSL, SSFR_WGSL, SSFR_POST_WGSL } from './pbf-shader.js?v=20261218a';
+import { PBF_RENDER_WGSL, WIREFRAME_WGSL, SSFR_WGSL, SSFR_POST_WGSL } from './pbf-shader.js?v=20261218b';
 import { Mat4 } from './math.js?v=20261113b';
 
 export class WebGpuRenderer {
@@ -897,6 +897,36 @@ export class WebGpuRenderer {
                     idx = this.pushSegment(idx, o.x + c0, o.y, o.z + s0, o.x + c1, o.y, o.z + s1);
                     idx = this.pushSegment(idx, o.x, o.y + c0, o.z + s0, o.x, o.y + c1, o.z + s1);
                 }
+            }
+        }
+
+        // Visible Ferrofluid Magnet Pole Indicator (ring + crosshair)
+        if (solver.magneticStrength > 0.1 && solver.magnetPos) {
+            const mp = solver.magnetPos;
+            const my = solver.is2D ? mp.y : Math.max(mp.y, bMin.y + 0.004);
+            const mz = solver.is2D ? 0.0 : mp.z;
+            const rOuter = 0.085;
+            const rInner = 0.032;
+            const segs = 24;
+            for (let i = 0; i < segs; i++) {
+                const t0 = (i / segs) * Math.PI * 2;
+                const t1 = ((i + 1) / segs) * Math.PI * 2;
+                const c0 = Math.cos(t0), s0 = Math.sin(t0);
+                const c1 = Math.cos(t1), s1 = Math.sin(t1);
+                if (solver.is2D) {
+                    idx = this.pushSegment(idx, mp.x + c0 * rOuter, my + s0 * rOuter, 0, mp.x + c1 * rOuter, my + s1 * rOuter, 0);
+                    idx = this.pushSegment(idx, mp.x + c0 * rInner, my + s0 * rInner, 0, mp.x + c1 * rInner, my + s1 * rInner, 0);
+                } else {
+                    idx = this.pushSegment(idx, mp.x + c0 * rOuter, my, mz + s0 * rOuter, mp.x + c1 * rOuter, my, mz + s1 * rOuter);
+                    idx = this.pushSegment(idx, mp.x + c0 * rInner, my, mz + s0 * rInner, mp.x + c1 * rInner, my, mz + s1 * rInner);
+                }
+            }
+            if (solver.is2D) {
+                idx = this.pushSegment(idx, mp.x - rOuter * 1.25, my, 0, mp.x + rOuter * 1.25, my, 0);
+                idx = this.pushSegment(idx, mp.x, my - rOuter * 1.25, 0, mp.x, my + rOuter * 1.25, 0);
+            } else {
+                idx = this.pushSegment(idx, mp.x - rOuter * 1.25, my, mz, mp.x + rOuter * 1.25, my, mz);
+                idx = this.pushSegment(idx, mp.x, my, mz - rOuter * 1.25, mp.x, my, mz + rOuter * 1.25);
             }
         }
 

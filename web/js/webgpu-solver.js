@@ -4,8 +4,8 @@
 // and single-encoder / single-pass substep batching for minimal driver overhead.
 
 import { Vec3, Aabb } from './math.js?v=20261113b';
-import { ScenePreset } from './pbf-solver.js?v=20261218a';
-import { PBF_COMPUTE_WGSL } from './pbf-shader.js?v=20261218a';
+import { ScenePreset } from './pbf-solver.js?v=20261218b';
+import { PBF_COMPUTE_WGSL } from './pbf-shader.js?v=20261218b';
 
 export class WebGpuSolver {
     constructor(device) {
@@ -51,6 +51,7 @@ export class WebGpuSolver {
         this.magneticStrength = 0.0;
         this.magnetPos = new Vec3(0.0, -0.04, 0.0);
         this.magneticSpikeFreq = 26.0;
+        this.magneticSpikiness = 1.0;
         this.magneticPulseHz = 0.0;
         this.simTime = 0.0;
         this.lastPreset = null;
@@ -535,6 +536,7 @@ export class WebGpuSolver {
                 this.magneticStrength = 28.0;
                 this.magnetPos.set(0.0, -0.04, 0.0);
                 this.magneticSpikeFreq = 26.0;
+                this.magneticSpikiness = 1.0;
                 this.magneticPulseHz = 0.0;
 
                 const bMin = this.bounds.min;
@@ -734,7 +736,7 @@ export class WebGpuSolver {
         f32[246] = this.is2D ? 0.0 : this.magnetPos.z;
         f32[247] = effMag;
         f32[248] = Math.min(60.0, Math.max(6.0, this.magneticSpikeFreq));
-        f32[249] = 0.0;
+        f32[249] = Math.min(2.5, Math.max(0.0, this.magneticSpikiness ?? 1.0));
         f32[250] = 0.0;
         f32[251] = 0.0;
 

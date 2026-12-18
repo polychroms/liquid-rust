@@ -1340,3 +1340,58 @@ input[type="range"]::-moz-range-thumb:hover {
 :root[data-theme="light"] .tutorial-close {
     background: rgba(20, 44, 80, 0.05);
 }
+
+/* Floating Ferrofluid Quick-Control Pill (Move Magnet + Spikiness) */
+.magnet-hud {
+    position: fixed;
+    top: 72px;
+    left: calc(50% + 145px);
+    transform: translateX(-50%);
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-glaze), var(--panel-bg);
+    border: 1px solid var(--panel-border-strong);
+    box-shadow: var(--glass-rim), var(--glass-shadow);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    font-size: 0.74rem;
+    color: var(--text-primary);
+}
+
+.magnet-hud[hidden] {
+    display: none;
+}
+
+.magnet-hud .btn-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 5px 11px;
+}
+
+.magnet-hud-slider {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.magnet-hud-slider input[type="range"] {
+    width: 96px;
+}
+
+.magnet-hud-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--panel-border);
+}
+
+@media (max-width: 1024px) {
+    .magnet-hud {
+        left: 50%;
+        top: 112px;
+    }
+}
