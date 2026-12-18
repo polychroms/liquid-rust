@@ -4,14 +4,14 @@
 
 import { Vec3, Ray } from './math.js?v=20261113b';
 import { Camera } from './camera.js?v=20261113b';
-import { PbfSolver, ScenePreset } from './pbf-solver.js?v=20261218b';
+import { PbfSolver, ScenePreset } from './pbf-solver.js?v=20261219a';
 import { GlRenderer } from './gl-renderer.js?v=20261218b';
-import { WebGpuSolver } from './webgpu-solver.js?v=20261218b';
-import { WebGpuRenderer } from './webgpu-renderer.js?v=20261218b';
+import { WebGpuSolver } from './webgpu-solver.js?v=20261219a';
+import { WebGpuRenderer } from './webgpu-renderer.js?v=20261219a';
 
 const RELEASE_LATEST = 'https://github.com/polychroms/liquid-rust/releases/latest';
 const RELEASE_DL = `${RELEASE_LATEST}/download`;
-const RELEASE_VER_DL = 'https://github.com/polychroms/liquid-rust/releases/download/v1.4.0';
+const RELEASE_VER_DL = 'https://github.com/polychroms/liquid-rust/releases/download/v1.4.1';
 const ANDROID_APK_URL = `${RELEASE_DL}/liquid-rust-android.apk`;
 const IOS_IPA_URL = `${RELEASE_DL}/liquid-rust-ios.ipa`;
 

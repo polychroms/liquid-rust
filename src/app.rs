@@ -6102,7 +6102,7 @@ impl LiquidApp {
                     .text("Spikiness")
                     .fixed_decimals(2),
             )
-            .on_hover_text("Rosensweig spike sharpness & height (0.00 = smooth magnetic dome, 1.00 = classic spikes, 2.50 = razor needles)");
+            .on_hover_text("Rosensweig spike density & fineness (0.00 = smooth dome, 1.00 = classic, 2.50 = denser smaller spikes)");
 
             ui.add(
                 egui::Slider::new(&mut self.solver.config.magnetic_strength, 0.0..=60.0)
@@ -8979,7 +8979,7 @@ impl eframe::App for LiquidApp {
                                 .fixed_decimals(2),
                             )
                             .on_hover_text(
-                                "Rosensweig spike sharpness & height (0.00 = smooth dome, 1.00 = classic, 2.50 = razor)",
+                                "Rosensweig spike density & fineness (0.00 = smooth dome, 1.00 = classic, 2.50 = denser smaller spikes)",
                             );
                         }
                     }

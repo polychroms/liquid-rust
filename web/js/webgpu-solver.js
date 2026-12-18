@@ -4,8 +4,8 @@
 // and single-encoder / single-pass substep batching for minimal driver overhead.
 
 import { Vec3, Aabb } from './math.js?v=20261113b';
-import { ScenePreset } from './pbf-solver.js?v=20261218b';
-import { PBF_COMPUTE_WGSL } from './pbf-shader.js?v=20261218b';
+import { ScenePreset } from './pbf-solver.js?v=20261219a';
+import { PBF_COMPUTE_WGSL } from './pbf-shader.js?v=20261219a';
 
 export class WebGpuSolver {
     constructor(device) {

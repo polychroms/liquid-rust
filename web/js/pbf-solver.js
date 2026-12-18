@@ -637,14 +637,19 @@ export class PbfSolver {
         const magX = this.magnetPos.x;
         const magY = this.magnetPos.y;
         const magZ = is2D ? 0.0 : this.magnetPos.z;
-        const magK = Math.min(60.0, Math.max(6.0, this.magneticSpikeFreq));
+        const magKBase = Math.min(60.0, Math.max(6.0, this.magneticSpikeFreq));
         const magSpk = Math.min(2.5, Math.max(0.0, this.magneticSpikiness ?? 1.0));
-        const hDecay = 0.42 + 0.10 * magSpk;
-        const maxH = 0.40 + 0.14 * magSpk;
-        const hSpan = 0.34 + 0.10 * magSpk;
-        const threshSlope = 0.64 + 0.08 * Math.min(magSpk, 2.0);
-        const domeBlend = Math.min(1.0, Math.max(0.0, 1.0 - magSpk));
-        const inv2SigmaR2 = 1.0 / (2.0 * 0.44 * 0.44);
+        const spikeMix = Math.min(1.0, Math.max(0.0, magSpk / 0.35));
+        const magK = Math.min(74.0, Math.max(8.0, magKBase * (0.60 + 0.72 * magSpk)));
+        const hDecay = 0.48 - 0.045 * magSpk;
+        const maxH = 0.42 - 0.028 * magSpk;
+        const hSpan = Math.max(0.14, maxH - 0.05);
+        const spkClamped = Math.min(magSpk, 2.0);
+        const threshBase = 0.08 + 0.08 * spkClamped;
+        const threshSlope = 0.64;
+        const baseThresh = 0.06 + 0.06 * spkClamped;
+        const domeBlend = Math.min(1.0, Math.max(0.0, 1.0 - spikeMix * 0.72));
+        const inv2SigmaR2 = 1.0 / (2.0 * 0.48 * 0.48);
         const inv2CenterR2 = 1.0 / (2.0 * 0.65 * 0.65);
 
         for (let i = 0; i < n; i++) {
@@ -677,18 +682,18 @@ export class PbfSolver {
                     gradZ = -magK * (s60 * Math.sin(p2) + s60 * Math.sin(p3)) / 3.0;
                 }
 
-                const hFrac = Math.min(1.0, Math.max(0.0, (dy - 0.06) / hSpan));
-                const thresh = 0.05 + threshSlope * hFrac;
-                const coneCrest = Math.min(1.0, Math.max(0.0, (mode - thresh) / Math.max(1.0 - thresh, 0.1)));
-                const baseCrest = Math.min(1.0, Math.max(0.0, (mode - 0.05) / 0.95));
+                const hFrac = Math.min(1.0, Math.max(0.0, (dy - 0.05) / hSpan));
+                const thresh = threshBase + threshSlope * hFrac;
+                const coneCrest = Math.min(1.0, Math.max(0.0, (mode - thresh) / Math.max(1.0 - thresh, 0.08)));
+                const baseCrest = Math.min(1.0, Math.max(0.0, (mode - baseThresh) / 0.88));
                 const heightTaper = Math.min(1.0, Math.max(-0.25, 1.0 - dy / maxH));
 
-                const fLiftY = effMag * env * (coneCrest * coneCrest) * heightTaper * 1.55 * magSpk;
-                const fDomeY = effMag * env * domeBlend * 0.55 * Math.min(1.0, Math.max(-0.2, 1.0 - dy / 0.36));
+                const fLiftY = effMag * env * spikeMix * (coneCrest * coneCrest) * heightTaper * 1.95;
+                const fDomeY = effMag * env * domeBlend * 0.62 * Math.min(1.0, Math.max(-0.25, 1.0 - dy / 0.34));
                 const valley = mode < 0.0 ? -mode : 0.0;
-                const fValleyY = -effMag * env * (0.22 + 0.65 * valley * magSpk);
+                const fValleyY = -effMag * env * (0.18 + 0.55 * valley * spikeMix);
 
-                const pinchScale = effMag * env * (0.35 + 0.85 * baseCrest) * (0.95 / magK) * magSpk;
+                const pinchScale = effMag * env * spikeMix * (0.45 + 0.85 * baseCrest) * (1.15 / magK);
                 let fx = gradX * pinchScale;
                 let fy = fLiftY + fDomeY + fValleyY;
                 let fz = gradZ * pinchScale;

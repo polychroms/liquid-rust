@@ -115,7 +115,7 @@ public final class AppUpdater {
                 return pi.versionName;
             }
         } catch (Throwable ignored) {}
-        return "1.4.0";
+        return "1.4.1";
     }
 
     @SuppressWarnings("deprecation")

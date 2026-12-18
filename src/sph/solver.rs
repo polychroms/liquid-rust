@@ -444,43 +444,48 @@ pub fn compute_ferrofluid_accel(
     let dz = if is_2d { 0.0 } else { pos.z - magnet_pos.z };
     let dy = (pos.y - magnet_pos.y).max(0.02);
 
+    // Higher spikiness creates a denser hexagonal lattice and shorter, finer magnet-like spikes.
+    let spike_mix = (spk / 0.35).clamp(0.0, 1.0);
+    let k_eff = (spike_freq.clamp(6.0, 60.0) * (0.60 + 0.72 * spk)).clamp(8.0, 74.0);
+
     let r_horiz2 = dx * dx + dz * dz;
-    let env_r = (-r_horiz2 / (2.0 * 0.44 * 0.44)).exp();
-    let h_decay = 0.42 + 0.10 * spk;
+    let env_r = (-r_horiz2 / (2.0 * 0.48 * 0.48)).exp();
+    let h_decay = 0.48 - 0.045 * spk;
     let env_y = (-dy / h_decay).exp();
     let env = env_r * env_y;
 
-    let k = spike_freq.clamp(6.0, 60.0);
     let (mode, gx, gz) = if is_2d {
-        let p1 = k * dx;
-        (p1.cos(), -k * p1.sin(), 0.0)
+        let p1 = k_eff * dx;
+        (p1.cos(), -k_eff * p1.sin(), 0.0)
     } else {
         const S60: f32 = 0.8660254;
-        let p1 = k * dx;
-        let p2 = k * (0.5 * dx + S60 * dz);
-        let p3 = k * (-0.5 * dx + S60 * dz);
+        let p1 = k_eff * dx;
+        let p2 = k_eff * (0.5 * dx + S60 * dz);
+        let p3 = k_eff * (-0.5 * dx + S60 * dz);
         let m = (p1.cos() + p2.cos() + p3.cos()) / 3.0;
-        let grad_x = -k * (p1.sin() + 0.5 * p2.sin() - 0.5 * p3.sin()) / 3.0;
-        let grad_z = -k * (S60 * p2.sin() + S60 * p3.sin()) / 3.0;
+        let grad_x = -k_eff * (p1.sin() + 0.5 * p2.sin() - 0.5 * p3.sin()) / 3.0;
+        let grad_z = -k_eff * (S60 * p2.sin() + S60 * p3.sin()) / 3.0;
         (m, grad_x, grad_z)
     };
 
-    // Narrow crest acceptance with height so spikes taper smoothly into conical Rosensweig peaks.
-    let max_h = 0.40 + 0.14 * spk;
-    let h_frac = ((dy - 0.06) / (0.34 + 0.10 * spk)).clamp(0.0, 1.0);
-    let thresh = 0.05 + (0.64 + 0.08 * spk.min(2.0)) * h_frac;
-    let cone_crest = ((mode - thresh) / (1.0 - thresh).max(0.1)).clamp(0.0, 1.0);
-    let base_crest = ((mode - 0.05) / 0.95).clamp(0.0, 1.0);
+    // Tighter height cap & narrower crest acceptance yield smaller, sharper cones as spikiness rises.
+    let max_h = 0.42 - 0.028 * spk;
+    let h_frac = ((dy - 0.05) / (max_h - 0.05).max(0.14)).clamp(0.0, 1.0);
+    let thresh = (0.08 + 0.08 * spk.min(2.0)) + 0.64 * h_frac;
+    let cone_crest = ((mode - thresh) / (1.0 - thresh).max(0.08)).clamp(0.0, 1.0);
+    let base_crest = ((mode - (0.06 + 0.06 * spk.min(2.0))) / 0.88).clamp(0.0, 1.0);
     let height_taper = (1.0 - dy / max_h).clamp(-0.25, 1.0);
 
-    let f_lift_y = effective_strength * env * (cone_crest * cone_crest) * height_taper * 1.55 * spk;
-    let dome_blend = (1.0 - spk).clamp(0.0, 1.0);
+    let f_lift_y =
+        effective_strength * env * spike_mix * (cone_crest * cone_crest) * height_taper * 1.95;
+    let dome_blend = (1.0 - spike_mix * 0.72).clamp(0.0, 1.0);
     let f_dome_y =
-        effective_strength * env * dome_blend * 0.55 * (1.0 - dy / 0.36).clamp(-0.2, 1.0);
+        effective_strength * env * dome_blend * 0.62 * (1.0 - dy / 0.34).clamp(-0.25, 1.0);
     let valley = (-mode).max(0.0);
-    let f_valley_y = -effective_strength * env * (0.22 + 0.65 * valley * spk);
+    let f_valley_y = -effective_strength * env * (0.18 + 0.55 * valley * spike_mix);
 
-    let pinch_scale = effective_strength * env * (0.35 + 0.85 * base_crest) * (0.95 / k) * spk;
+    let pinch_scale =
+        effective_strength * env * spike_mix * (0.45 + 0.85 * base_crest) * (1.15 / k_eff);
     let mut fx = gx * pinch_scale;
     let mut fz = gz * pinch_scale;
 
@@ -521,7 +526,7 @@ pub struct SolverConfig {
     pub magnetic_strength: f32,   // Ferrofluid magnetic field strength (0.0 = off)
     pub magnet_pos: Vec3,         // World-space dipole pole position (typically beneath floor)
     pub magnetic_spike_freq: f32, // Rosensweig spike wavenumber k (rad/m)
-    pub magnetic_spikiness: f32,  // Spike sharpness & height scale [0.0 = smooth dome, 1.0 = classic, 2.5 = razor]
+    pub magnetic_spikiness: f32,  // Spike density & fineness [0.0 = smooth dome, 1.0 = classic, 2.5 = dense small spikes]
     pub magnetic_pulse_hz: f32,   // Optional AC field modulation frequency in Hz (0.0 = steady DC)
 }
 
@@ -1442,25 +1447,40 @@ mod ferrofluid_tests {
 
         let smooth_dome =
             compute_ferrofluid_accel(Vec3::new(0.0, 0.12, 0.0), magnet, 28.0, 26.0, 0.0, false);
-        let razor_crest =
-            compute_ferrofluid_accel(Vec3::new(0.0, 0.12, 0.0), magnet, 28.0, 26.0, 2.2, false);
+        let dense_upper =
+            compute_ferrofluid_accel(Vec3::new(0.0, 0.30, 0.0), magnet, 28.0, 26.0, 2.2, false);
+        let classic_upper =
+            compute_ferrofluid_accel(Vec3::new(0.0, 0.30, 0.0), magnet, 28.0, 26.0, 1.0, false);
         assert!(
-            razor_crest.y > at_center_crest.y && at_center_crest.y > smooth_dome.y,
-            "higher spikiness should monotonically increase spike lift: dome={} classic={} razor={}",
-            smooth_dome.y,
+            at_center_crest.y > smooth_dome.y,
+            "spikiness=1.0 crest should rise above smooth dome: classic={} dome={}",
             at_center_crest.y,
-            razor_crest.y
+            smooth_dome.y
+        );
+        assert!(
+            dense_upper.y < classic_upper.y,
+            "higher spikiness should cap spikes smaller/shorter: dense={} classic={}",
+            dense_upper.y,
+            classic_upper.y
         );
 
-        // Halfway down a spike flank: lateral pinch + Kelvin centering should pull back toward x=0
-        let flank =
+        // First adjacent peak moves closer at higher spikiness (higher spatial density)
+        let f_near_classic =
             compute_ferrofluid_accel(Vec3::new(0.05, 0.12, 0.0), magnet, 28.0, 26.0, 1.0, false);
+        let f_near_dense =
+            compute_ferrofluid_accel(Vec3::new(0.05, 0.12, 0.0), magnet, 28.0, 26.0, 2.2, false);
         assert!(
-            flank.x < 0.0,
+            f_near_classic.x < 0.0,
             "spike flank should experience inward lateral pinch, got {}",
-            flank.x
+            f_near_classic.x
         );
-        assert!(flank.length() <= 95.001);
+        assert!(
+            (f_near_dense.y - f_near_classic.y).abs() > 1.0,
+            "higher spikiness should shift spike lattice wavelength: dense={} classic={}",
+            f_near_dense.y,
+            f_near_classic.y
+        );
+        assert!(f_near_classic.length() <= 95.001);
     }
 
     #[test]

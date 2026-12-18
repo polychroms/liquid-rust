@@ -15,7 +15,7 @@
         <div class="logo">
             <span class="logo-icon">🌊</span>
             <div class="logo-stack">
-                <span class="logo-title">LiquidRust <span class="studio-tag">STUDIO</span> <a class="version-tag" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.4.0" target="_blank" rel="noopener" title="View Liquid Rust v1.4.0 Release">v1.4.0</a></span>
+                <span class="logo-title">LiquidRust <span class="studio-tag">STUDIO</span> <a class="version-tag" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.4.1" target="_blank" rel="noopener" title="View Liquid Rust v1.4.1 Release">v1.4.1</a></span>
                 <small id="badge-backend" class="badge-backend webgpu">⚡ WebGPU</small>
             </div>
         </div>
@@ -81,7 +81,7 @@
         <button id="btn-hud-drag-magnet" class="btn-chip active" type="button" title="Left-drag in the viewport to slide the magnet pole under the ferrofluid (Alt+Left-drag works anytime; Shift+Drag raises/lowers in 3D)">🧲 Move Magnet</button>
         <button id="btn-hud-center-magnet" class="btn-chip" type="button" title="Re-center magnet pole at (0, -0.04, 0)">🎯 Center</button>
         <div class="magnet-hud-sep"></div>
-        <label class="magnet-hud-slider" for="slider-hud-spikiness" title="Rosensweig spike sharpness &amp; height (0 = smooth dome, 1.0 = classic, 2.5 = razor)">
+        <label class="magnet-hud-slider" for="slider-hud-spikiness" title="Rosensweig spike density &amp; fineness (0.00 = smooth dome, 1.00 = classic, 2.50 = denser smaller spikes)">
             <span>Spikiness</span>
             <input type="range" id="slider-hud-spikiness" min="0.0" max="2.5" step="0.05" value="1.0">
             <span id="val-hud-spikiness" class="badge">1.00</span>
@@ -255,7 +255,7 @@
                         </div>
                         <div class="slider-group">
                             <div class="slider-label">
-                                <span title="Rosensweig spike sharpness &amp; height (0.00 = smooth dome, 1.00 = classic, 2.50 = razor needles)">Spikiness</span>
+                                <span title="Rosensweig spike density &amp; fineness (0.00 = smooth dome, 1.00 = classic, 2.50 = denser smaller spikes)">Spikiness</span>
                                 <span id="val-mag-spikiness" class="badge">1.00</span>
                             </div>
                             <input type="range" id="slider-mag-spikiness" min="0.0" max="2.5" step="0.05" value="1.0">
@@ -480,12 +480,12 @@
         <!-- Pinned OS-Aware Native App Download Card -->
         <div class="download-card">
             <div class="download-top">
-                <span class="download-title">🖥 Native App <span class="card-version-pill">v1.4.0</span></span>
+                <span class="download-title">🖥 Native App <span class="card-version-pill">v1.4.1</span></span>
                 <span id="download-os-label" class="os-pill">Detecting OS…</span>
             </div>
             <p class="download-desc">Full-speed Vulkan/Metal GPU solver + 3D surface-mesh CLI renderer.</p>
-            <a id="btn-download-app" class="btn-download" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.4.0" target="_blank" rel="noopener">
-                ⬇ Download LiquidRust v1.4.0
+            <a id="btn-download-app" class="btn-download" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.4.1" target="_blank" rel="noopener">
+                ⬇ Download LiquidRust v1.4.1
             </a>
             <div id="download-alt-links" class="download-alt-links"></div>
         </div>
@@ -513,6 +513,6 @@
         </div>
     </div>
 
-    <script type="module" src="js/app.js?v=20261218b"></script>
+    <script type="module" src="js/app.js?v=20261219a"></script>
 </body>
 </html>

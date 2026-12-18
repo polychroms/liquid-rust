@@ -189,7 +189,7 @@ struct Args {
     #[arg(long, help_heading = "Fluid Physics & Solver")]
     magnetic_strength: Option<f32>,
 
-    /// Ferrofluid Rosensweig spike sharpness & height [0.0 = smooth dome, 1.0 = classic, 2.5 = razor]
+    /// Ferrofluid Rosensweig spike density & fineness [0.0 = smooth dome, 1.0 = classic, 2.5 = dense small spikes]
     #[arg(long, alias = "magnetic-spikiness", help_heading = "Fluid Physics & Solver")]
     spikiness: Option<f32>,
 

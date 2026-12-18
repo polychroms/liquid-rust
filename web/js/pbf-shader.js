@@ -200,44 +200,46 @@ fn compute_ferrofluid_accel_gpu(pos: vec3<f32>, is_2d: bool) -> vec3<f32> {
     let dz = select(pos.z - m_pos.z, 0.0, is_2d);
     let dy = max(pos.y - m_pos.y, 0.02);
 
+    let spike_mix = clamp(spk / 0.35, 0.0, 1.0);
+    let k_eff = clamp(clamp(uniforms.magnetic_params.x, 6.0, 60.0) * (0.60 + 0.72 * spk), 8.0, 74.0);
+
     let r_horiz2 = dx * dx + dz * dz;
-    let env_r = exp(-r_horiz2 / (2.0 * 0.44 * 0.44));
-    let h_decay = 0.42 + 0.10 * spk;
+    let env_r = exp(-r_horiz2 / (2.0 * 0.48 * 0.48));
+    let h_decay = 0.48 - 0.045 * spk;
     let env_y = exp(-dy / h_decay);
     let env = env_r * env_y;
 
-    let k = clamp(uniforms.magnetic_params.x, 6.0, 60.0);
     var mode = 0.0;
     var gx = 0.0;
     var gz = 0.0;
     if (is_2d) {
-        let p1 = k * dx;
+        let p1 = k_eff * dx;
         mode = cos(p1);
-        gx = -k * sin(p1);
+        gx = -k_eff * sin(p1);
     } else {
         let s60 = 0.8660254;
-        let p1 = k * dx;
-        let p2 = k * (0.5 * dx + s60 * dz);
-        let p3 = k * (-0.5 * dx + s60 * dz);
+        let p1 = k_eff * dx;
+        let p2 = k_eff * (0.5 * dx + s60 * dz);
+        let p3 = k_eff * (-0.5 * dx + s60 * dz);
         mode = (cos(p1) + cos(p2) + cos(p3)) / 3.0;
-        gx = -k * (sin(p1) + 0.5 * sin(p2) - 0.5 * sin(p3)) / 3.0;
-        gz = -k * (s60 * sin(p2) + s60 * sin(p3)) / 3.0;
+        gx = -k_eff * (sin(p1) + 0.5 * sin(p2) - 0.5 * sin(p3)) / 3.0;
+        gz = -k_eff * (s60 * sin(p2) + s60 * sin(p3)) / 3.0;
     }
 
-    let max_h = 0.40 + 0.14 * spk;
-    let h_frac = clamp((dy - 0.06) / (0.34 + 0.10 * spk), 0.0, 1.0);
-    let thresh = 0.05 + (0.64 + 0.08 * min(spk, 2.0)) * h_frac;
-    let cone_crest = clamp((mode - thresh) / max(1.0 - thresh, 0.1), 0.0, 1.0);
-    let base_crest = clamp((mode - 0.05) / 0.95, 0.0, 1.0);
+    let max_h = 0.42 - 0.028 * spk;
+    let h_frac = clamp((dy - 0.05) / max(max_h - 0.05, 0.14), 0.0, 1.0);
+    let thresh = (0.08 + 0.08 * min(spk, 2.0)) + 0.64 * h_frac;
+    let cone_crest = clamp((mode - thresh) / max(1.0 - thresh, 0.08), 0.0, 1.0);
+    let base_crest = clamp((mode - (0.06 + 0.06 * min(spk, 2.0))) / 0.88, 0.0, 1.0);
     let height_taper = clamp(1.0 - dy / max_h, -0.25, 1.0);
 
-    let f_lift_y = eff_strength * env * (cone_crest * cone_crest) * height_taper * 1.55 * spk;
-    let dome_blend = clamp(1.0 - spk, 0.0, 1.0);
-    let f_dome_y = eff_strength * env * dome_blend * 0.55 * clamp(1.0 - dy / 0.36, -0.2, 1.0);
+    let f_lift_y = eff_strength * env * spike_mix * (cone_crest * cone_crest) * height_taper * 1.95;
+    let dome_blend = clamp(1.0 - spike_mix * 0.72, 0.0, 1.0);
+    let f_dome_y = eff_strength * env * dome_blend * 0.62 * clamp(1.0 - dy / 0.34, -0.25, 1.0);
     let valley = max(-mode, 0.0);
-    let f_valley_y = -eff_strength * env * (0.22 + 0.65 * valley * spk);
+    let f_valley_y = -eff_strength * env * (0.18 + 0.55 * valley * spike_mix);
 
-    let pinch_scale = eff_strength * env * (0.35 + 0.85 * base_crest) * (0.95 / k) * spk;
+    let pinch_scale = eff_strength * env * spike_mix * (0.45 + 0.85 * base_crest) * (1.15 / k_eff);
     var fx = gx * pinch_scale;
     var fz = gz * pinch_scale;
 
