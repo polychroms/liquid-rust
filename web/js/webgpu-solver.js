@@ -4,8 +4,8 @@
 // and single-encoder / single-pass substep batching for minimal driver overhead.
 
 import { Vec3, Aabb } from './math.js?v=20261113b';
-import { ScenePreset } from './pbf-solver.js?v=20261113b';
-import { PBF_COMPUTE_WGSL } from './pbf-shader.js?v=20261113b';
+import { ScenePreset } from './pbf-solver.js?v=20261218a';
+import { PBF_COMPUTE_WGSL } from './pbf-shader.js?v=20261218a';
 
 export class WebGpuSolver {
     constructor(device) {
@@ -47,13 +47,21 @@ export class WebGpuSolver {
         this.mouseForceMode = 0;
         this.mouseStrength = 25.0;
 
+        // Ferrofluid magnetic field
+        this.magneticStrength = 0.0;
+        this.magnetPos = new Vec3(0.0, -0.04, 0.0);
+        this.magneticSpikeFreq = 26.0;
+        this.magneticPulseHz = 0.0;
+        this.simTime = 0.0;
+        this.lastPreset = null;
+
         // Grid parameters
         this.cellSize = this.h;
         this.gridDim = [1, 1, 1];
         this.totalCells = 1;
 
-        // Pre-allocated uniform staging buffer (976 bytes = 244 x 32-bit words, zero GC per frame)
-        this.uBuf = new ArrayBuffer(976);
+        // Pre-allocated uniform staging buffer (1024 bytes = 256 x 32-bit words, zero GC per frame)
+        this.uBuf = new ArrayBuffer(1024);
         this.uF32 = new Float32Array(this.uBuf);
         this.uU32 = new Uint32Array(this.uBuf);
 
@@ -331,7 +339,18 @@ export class WebGpuSolver {
     }
 
     loadPreset(preset) {
+        this.simTime = 0.0;
         this.obstacleEnabled = (preset === ScenePreset.OBSTACLE);
+        if (preset !== ScenePreset.FERROFLUID) {
+            this.magneticStrength = 0.0;
+            this.magneticPulseHz = 0.0;
+            if (this.lastPreset === ScenePreset.FERROFLUID) {
+                this.viscosity = 0.035;
+                this.surfaceTension = 0.030;
+                this.vorticity = 0.045;
+            }
+        }
+        this.lastPreset = preset;
         const s = this.spacing;
         const r = this.particleRadius;
         const particles = [];
@@ -508,6 +527,35 @@ export class WebGpuSolver {
                 }
                 break;
             }
+            case ScenePreset.FERROFLUID: {
+                this.gravity.set(0.0, -9.81, 0.0);
+                this.viscosity = 0.16;
+                this.surfaceTension = 0.085;
+                this.vorticity = 0.015;
+                this.magneticStrength = 28.0;
+                this.magnetPos.set(0.0, -0.04, 0.0);
+                this.magneticSpikeFreq = 26.0;
+                this.magneticPulseHz = 0.0;
+
+                const bMin = this.bounds.min;
+                const startY = bMin.y + r * 1.4;
+                const endY = bMin.y + 0.23;
+                const halfX = this.is2D ? 0.56 : 0.46;
+                const halfZ = this.is2D ? 0.0 : Math.min(0.40, Math.max(0.28, (this.bounds.max.z - bMin.z) * 0.44));
+
+                for (let y = startY; y <= endY; y += s) {
+                    for (let x = -halfX; x <= halfX; x += s) {
+                        if (this.is2D) {
+                            particles.push(x, y, 0.0, 0.0, 0, 0, 0, this.restDensity);
+                        } else {
+                            for (let z = -halfZ; z <= halfZ; z += s) {
+                                particles.push(x, y, z, 0.0, 0, 0, 0, this.restDensity);
+                            }
+                        }
+                    }
+                }
+                break;
+            }
         }
 
         this.particleCount = Math.floor(particles.length / 8);
@@ -515,7 +563,8 @@ export class WebGpuSolver {
         if (
             preset === ScenePreset.DAM_BREAK ||
             preset === ScenePreset.DOUBLE_DAM ||
-            preset === ScenePreset.OBSTACLE
+            preset === ScenePreset.OBSTACLE ||
+            preset === ScenePreset.FERROFLUID
         ) {
             const amp = s * 0.08;
             const pad = r * 1.02;
@@ -670,6 +719,24 @@ export class WebGpuSolver {
         f32[241] = this.vorticity;
         f32[242] = this.spacing;
         f32[243] = 0.0;
+
+        // 244..251: ferrofluid magnetic field uniforms
+        this.simTime += dt * speedMultiplier;
+        let effMag = 0.0;
+        if (this.magneticStrength > 1e-4) {
+            const pulse = this.magneticPulseHz > 1e-4
+                ? 1.0 + 0.35 * Math.sin(Math.PI * 2.0 * Math.min(8.0, this.magneticPulseHz) * this.simTime)
+                : 1.0;
+            effMag = Math.max(0.0, this.magneticStrength * pulse);
+        }
+        f32[244] = this.magnetPos.x;
+        f32[245] = this.magnetPos.y;
+        f32[246] = this.is2D ? 0.0 : this.magnetPos.z;
+        f32[247] = effMag;
+        f32[248] = Math.min(60.0, Math.max(6.0, this.magneticSpikeFreq));
+        f32[249] = 0.0;
+        f32[250] = 0.0;
+        f32[251] = 0.0;
 
         // Single uniform upload per frame
         device.queue.writeBuffer(this.uniformBuf, 0, this.uBuf);

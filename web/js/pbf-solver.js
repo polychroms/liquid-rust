@@ -10,7 +10,8 @@ export const ScenePreset = {
     SPLASH: 'splash',
     OBSTACLE: 'obstacle',
     VORTEX: 'vortex',
-    ZERO_G: 'zero_g'
+    ZERO_G: 'zero_g',
+    FERROFLUID: 'ferrofluid'
 };
 
 export class PbfSolver {
@@ -62,6 +63,14 @@ export class PbfSolver {
         this.mouseRay = null;
         this.mouseForceMode = 0; // 0: none, 1: attract, -1: repel
         this.mouseStrength = 22.0;
+
+        // Ferrofluid magnetic field (Kelvin dipole + Rosensweig spike instability)
+        this.magneticStrength = 0.0;
+        this.magnetPos = new Vec3(0.0, -0.04, 0.0);
+        this.magneticSpikeFreq = 26.0;
+        this.magneticPulseHz = 0.0;
+        this.simTime = 0.0;
+        this.lastPreset = null;
 
         // Power-of-two Spatial Hashing Grid (fast bitmask lookup)
         this.gridCellSize = this.h;
@@ -205,7 +214,18 @@ export class PbfSolver {
 
     loadPreset(preset) {
         this.clearParticles();
+        this.simTime = 0.0;
         this.obstacleEnabled = (preset === ScenePreset.OBSTACLE);
+        if (preset !== ScenePreset.FERROFLUID) {
+            this.magneticStrength = 0.0;
+            this.magneticPulseHz = 0.0;
+            if (this.lastPreset === ScenePreset.FERROFLUID) {
+                this.viscosity = 0.035;
+                this.surfaceTension = 0.030;
+                this.vorticity = 0.045;
+            }
+        }
+        this.lastPreset = preset;
         const s = this.spacing;
         const r = this.particleRadius;
 
@@ -372,12 +392,42 @@ export class PbfSolver {
                 }
                 break;
             }
+            case ScenePreset.FERROFLUID: {
+                this.gravity.set(0.0, -9.81, 0.0);
+                this.viscosity = 0.16;
+                this.surfaceTension = 0.085;
+                this.vorticity = 0.015;
+                this.magneticStrength = 28.0;
+                this.magnetPos.set(0.0, -0.04, 0.0);
+                this.magneticSpikeFreq = 26.0;
+                this.magneticPulseHz = 0.0;
+
+                const bMin = this.bounds.min;
+                const startY = bMin.y + r * 1.4;
+                const endY = bMin.y + 0.23;
+                const halfX = this.is2D ? 0.56 : 0.46;
+                const halfZ = this.is2D ? 0.0 : Math.min(0.40, Math.max(0.28, (this.bounds.max.z - bMin.z) * 0.44));
+
+                for (let y = startY; y <= endY; y += s) {
+                    for (let x = -halfX; x <= halfX; x += s) {
+                        if (this.is2D) {
+                            this.addParticle(x, y, 0);
+                        } else {
+                            for (let z = -halfZ; z <= halfZ; z += s) {
+                                this.addParticle(x, y, z);
+                            }
+                        }
+                    }
+                }
+                break;
+            }
         }
 
         if (
             preset === ScenePreset.DAM_BREAK ||
             preset === ScenePreset.DOUBLE_DAM ||
-            preset === ScenePreset.OBSTACLE
+            preset === ScenePreset.OBSTACLE ||
+            preset === ScenePreset.FERROFLUID
         ) {
             this.applySpawnJitter();
         }
@@ -567,6 +617,7 @@ export class PbfSolver {
         const n = this.particleCount;
         const invH = 1.0 / this.gridCellSize;
         const is2D = this.is2D;
+        this.simTime += dt;
 
         // 1. External forces & predicted positions
         const gx = this.gravity.x * dt;
@@ -574,12 +625,82 @@ export class PbfSolver {
         const gz = is2D ? 0 : this.gravity.z * dt;
         const hasMouse = this.mouseRay && this.mouseForceMode !== 0;
 
+        let effMag = 0.0;
+        if (this.magneticStrength > 1e-4) {
+            const pulse = this.magneticPulseHz > 1e-4
+                ? 1.0 + 0.35 * Math.sin(Math.PI * 2.0 * Math.min(8.0, this.magneticPulseHz) * this.simTime)
+                : 1.0;
+            effMag = Math.max(0.0, this.magneticStrength * pulse);
+        }
+        const magX = this.magnetPos.x;
+        const magY = this.magnetPos.y;
+        const magZ = is2D ? 0.0 : this.magnetPos.z;
+        const magK = Math.min(60.0, Math.max(6.0, this.magneticSpikeFreq));
+        const inv2SigmaR2 = 1.0 / (2.0 * 0.44 * 0.44);
+        const inv2CenterR2 = 1.0 / (2.0 * 0.65 * 0.65);
+
         for (let i = 0; i < n; i++) {
             const i3 = i * 3;
 
             this.velocities[i3] += gx;
             this.velocities[i3 + 1] += gy;
             this.velocities[i3 + 2] += gz;
+
+            if (effMag > 1e-4) {
+                const dx = this.positions[i3] - magX;
+                const dy = Math.max(this.positions[i3 + 1] - magY, 0.02);
+                const dz = is2D ? 0.0 : (this.positions[i3 + 2] - magZ);
+                const rHoriz2 = dx * dx + dz * dz;
+                const env = Math.exp(-rHoriz2 * inv2SigmaR2) * Math.exp(-dy * 2.0);
+
+                let mode, gradX, gradZ;
+                if (is2D) {
+                    const p1 = magK * dx;
+                    mode = Math.cos(p1);
+                    gradX = -magK * Math.sin(p1);
+                    gradZ = 0.0;
+                } else {
+                    const s60 = 0.8660254;
+                    const p1 = magK * dx;
+                    const p2 = magK * (0.5 * dx + s60 * dz);
+                    const p3 = magK * (-0.5 * dx + s60 * dz);
+                    mode = (Math.cos(p1) + Math.cos(p2) + Math.cos(p3)) / 3.0;
+                    gradX = -magK * (Math.sin(p1) + 0.5 * Math.sin(p2) - 0.5 * Math.sin(p3)) / 3.0;
+                    gradZ = -magK * (s60 * Math.sin(p2) + s60 * Math.sin(p3)) / 3.0;
+                }
+
+                const hFrac = Math.min(1.0, Math.max(0.0, (dy - 0.06) / 0.42));
+                const thresh = 0.05 + 0.72 * hFrac;
+                const coneCrest = Math.min(1.0, Math.max(0.0, (mode - thresh) / Math.max(1.0 - thresh, 0.1)));
+                const baseCrest = Math.min(1.0, Math.max(0.0, (mode - 0.05) / 0.95));
+                const heightTaper = Math.min(1.0, Math.max(-0.25, 1.0 - dy / 0.52));
+
+                const fLiftY = effMag * env * (coneCrest * coneCrest) * heightTaper * 1.55;
+                const valley = mode < 0.0 ? -mode : 0.0;
+                const fValleyY = -effMag * env * (0.22 + 0.65 * valley);
+
+                const pinchScale = effMag * env * (0.35 + 0.85 * baseCrest) * (0.95 / magK);
+                let fx = gradX * pinchScale;
+                let fy = fLiftY + fValleyY;
+                let fz = gradZ * pinchScale;
+
+                const rHor = Math.sqrt(rHoriz2 + 0.02);
+                const inward = effMag * 0.42 * Math.exp(-rHoriz2 * inv2CenterR2) * Math.exp(-dy / 0.55);
+                fx += (-dx / rHor) * inward;
+                if (!is2D) fz += (-dz / rHor) * inward;
+                else fz = 0.0;
+
+                const fLen = Math.hypot(fx, fy, fz);
+                if (fLen > 85.0) {
+                    const sc = 85.0 / fLen;
+                    fx *= sc;
+                    fy *= sc;
+                    fz *= sc;
+                }
+                this.velocities[i3] += fx * dt;
+                this.velocities[i3 + 1] += fy * dt;
+                if (!is2D) this.velocities[i3 + 2] += fz * dt;
+            }
 
             if (hasMouse) {
                 const px = this.positions[i3];

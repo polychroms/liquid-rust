@@ -2,7 +2,7 @@
 // Zero-copy GPU rendering directly from the compute storage buffer with cached BindGroups,
 // zero per-frame JS heap allocations, 3D studio floor grid, and glossy Fresnel shading.
 
-import { PBF_RENDER_WGSL, WIREFRAME_WGSL, SSFR_WGSL, SSFR_POST_WGSL } from './pbf-shader.js?v=20261120a';
+import { PBF_RENDER_WGSL, WIREFRAME_WGSL, SSFR_WGSL, SSFR_POST_WGSL } from './pbf-shader.js?v=20261218a';
 import { Mat4 } from './math.js?v=20261113b';
 
 export class WebGpuRenderer {

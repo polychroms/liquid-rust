@@ -61,6 +61,7 @@ pub enum FluidMaterialPreset {
     RoyalPurple,
     Milk,
     LiquidChrome,
+    Ferrofluid,
     Custom,
 }
 
@@ -75,6 +76,7 @@ impl FluidMaterialPreset {
         FluidMaterialPreset::RoyalPurple,
         FluidMaterialPreset::Milk,
         FluidMaterialPreset::LiquidChrome,
+        FluidMaterialPreset::Ferrofluid,
         FluidMaterialPreset::Custom,
     ];
 
@@ -89,6 +91,7 @@ impl FluidMaterialPreset {
             FluidMaterialPreset::RoyalPurple => "Royal Amethyst (Purple)",
             FluidMaterialPreset::Milk => "Creamy Milk (Subsurface)",
             FluidMaterialPreset::LiquidChrome => "Liquid Chrome (Mercury)",
+            FluidMaterialPreset::Ferrofluid => "Ferrofluid (Obsidian Oil)",
             FluidMaterialPreset::Custom => "Custom Material",
         }
     }
@@ -104,6 +107,7 @@ impl FluidMaterialPreset {
             FluidMaterialPreset::RoyalPurple => "purple",
             FluidMaterialPreset::Milk => "milk",
             FluidMaterialPreset::LiquidChrome => "chrome",
+            FluidMaterialPreset::Ferrofluid => "ferrofluid",
             FluidMaterialPreset::Custom => "custom",
         }
     }
@@ -121,6 +125,7 @@ impl FluidMaterialPreset {
             }
             "milk" | "cream" => FluidMaterialPreset::Milk,
             "chrome" | "mercury" | "metal" | "silver" => FluidMaterialPreset::LiquidChrome,
+            "ferrofluid" | "ferro" | "magnetite" | "obsidian" => FluidMaterialPreset::Ferrofluid,
             _ => FluidMaterialPreset::Custom,
         }
     }
@@ -252,6 +257,23 @@ impl FluidMaterialPreset {
                 cfg.subsurface_scattering = 0.0;
                 cfg.env_reflection = 1.35;
                 cfg.metallic = 0.99;
+                cfg.foam_intensity = 0.0;
+                if cfg.texture_mode == MeshTextureMode::Ripples {
+                    cfg.texture_mode = MeshTextureMode::None;
+                }
+            }
+            FluidMaterialPreset::Ferrofluid => {
+                cfg.shallow_color = [0.06, 0.08, 0.11];
+                cfg.deep_color = [0.008, 0.010, 0.014];
+                cfg.opacity = 1.00;
+                cfg.absorption = 8.0;
+                cfg.ior = 1.95;
+                cfg.roughness = 0.032;
+                cfg.specular_intensity = 2.25;
+                cfg.refraction_strength = 0.0;
+                cfg.subsurface_scattering = 0.0;
+                cfg.env_reflection = 1.30;
+                cfg.metallic = 0.82;
                 cfg.foam_intensity = 0.0;
                 if cfg.texture_mode == MeshTextureMode::Ripples {
                     cfg.texture_mode = MeshTextureMode::None;

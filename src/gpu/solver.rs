@@ -34,6 +34,8 @@ pub struct GpuUniforms {
     pub colliders: [GpuColliderData; 16],
     pub chamber_info: [f32; 4],
     pub boundary_params: [f32; 4],
+    pub magnetic_pos_strength: [f32; 4], // xyz = magnet_pos, w = effective magnetic_strength
+    pub magnetic_params: [f32; 4],       // x = spike_freq, yzw = reserved
 }
 
 #[repr(C)]
@@ -884,6 +886,20 @@ impl GpuSphSolver {
             0.0
         };
         let wave_zone_w = ((bounds.max.x - bounds.min.x) * 0.45).max(0.1);
+        let mag_strength_eff = if config.magnetic_strength > 1e-4 {
+            let pulse = if config.magnetic_pulse_hz > 1e-4 {
+                1.0 + 0.35
+                    * (std::f32::consts::TAU
+                        * config.magnetic_pulse_hz.clamp(0.0, 8.0)
+                        * self.sim_time)
+                        .sin()
+            } else {
+                1.0
+            };
+            (config.magnetic_strength * pulse).max(0.0)
+        } else {
+            0.0
+        };
 
         let mut ch_info = chamber.gpu_info(&bounds);
         ch_info[1] = config.vorticity.max(0.0);
@@ -921,6 +937,13 @@ impl GpuSphSolver {
             colliders: gpu_colliders,
             chamber_info: ch_info,
             boundary_params: [config.spacing, config.air_drag.max(0.0), wave_accel_x, wave_zone_w],
+            magnetic_pos_strength: [
+                config.magnet_pos.x,
+                config.magnet_pos.y,
+                config.magnet_pos.z,
+                mag_strength_eff,
+            ],
+            magnetic_params: [config.magnetic_spike_freq.clamp(6.0, 60.0), 0.0, 0.0, 0.0],
         };
 
         self.queue.write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&uniforms));

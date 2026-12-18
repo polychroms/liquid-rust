@@ -110,6 +110,10 @@ pub struct SolverConfigDto {
     pub max_velocity: f32,
     pub wave_amplitude: f32,
     pub wave_frequency: f32,
+    pub magnetic_strength: f32,
+    pub magnet_pos: [f32; 3],
+    pub magnetic_spike_freq: f32,
+    pub magnetic_pulse_hz: f32,
 }
 
 impl Default for SolverConfigDto {
@@ -138,6 +142,10 @@ impl SolverConfigDto {
             max_velocity: c.max_velocity,
             wave_amplitude: c.wave_amplitude,
             wave_frequency: c.wave_frequency,
+            magnetic_strength: c.magnetic_strength,
+            magnet_pos: c.magnet_pos.to_array(),
+            magnetic_spike_freq: c.magnetic_spike_freq,
+            magnetic_pulse_hz: c.magnetic_pulse_hz,
         }
     }
 
@@ -160,6 +168,10 @@ impl SolverConfigDto {
             max_velocity: self.max_velocity.clamp(1.0, 100.0),
             wave_amplitude: self.wave_amplitude.clamp(0.0, 2.0),
             wave_frequency: self.wave_frequency.clamp(0.05, 10.0),
+            magnetic_strength: self.magnetic_strength.clamp(0.0, 80.0),
+            magnet_pos: Vec3::from_array(self.magnet_pos),
+            magnetic_spike_freq: self.magnetic_spike_freq.clamp(6.0, 60.0),
+            magnetic_pulse_hz: self.magnetic_pulse_hz.clamp(0.0, 8.0),
         }
     }
 }

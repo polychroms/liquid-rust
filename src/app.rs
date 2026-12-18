@@ -1276,13 +1276,14 @@ impl LiquidApp {
             FluidPhysicsPreset::Glycerin => FluidMaterialPreset::EmeraldGel,
             FluidPhysicsPreset::Mercury => FluidMaterialPreset::LiquidChrome,
             FluidPhysicsPreset::ZeroG => FluidMaterialPreset::TropicalLagoon,
+            FluidPhysicsPreset::Ferrofluid => FluidMaterialPreset::Ferrofluid,
             FluidPhysicsPreset::Custom => self.mesh_config.preset,
         };
         mat.apply(&mut self.mesh_config);
         self.color_map = match self.fluid_preset {
             FluidPhysicsPreset::Lava => ColorMapType::Inferno,
             FluidPhysicsPreset::Honey | FluidPhysicsPreset::Oil => ColorMapType::Fire,
-            FluidPhysicsPreset::Mercury => ColorMapType::Chrome,
+            FluidPhysicsPreset::Mercury | FluidPhysicsPreset::Ferrofluid => ColorMapType::Chrome,
             FluidPhysicsPreset::Glycerin => ColorMapType::Viridis,
             _ => ColorMapType::Ocean,
         };
@@ -1337,16 +1338,31 @@ impl LiquidApp {
         if preset == ScenePreset::ObstacleDrop {
             self.sphere_obstacle_enabled = true;
         }
-        // Re-apply active non-default FluidPhysicsPreset (unless ZeroGravityBlobs or switching out of ZeroG)
+        // Re-apply active non-default FluidPhysicsPreset (unless ZeroG / Ferrofluid scene transitions)
         if preset == ScenePreset::ZeroGravityBlobs {
             self.fluid_preset = FluidPhysicsPreset::ZeroG;
-        } else if self.fluid_preset == FluidPhysicsPreset::ZeroG && preset != prev_preset {
-            // Leaving Zero-G for a different normal scene restores scene gravity and Water defaults
-            // so 0 g does not persist across presets, while same-scene Reset/Quality/2D-3D keep ZeroG.
+        } else if preset == ScenePreset::Ferrofluid {
+            self.fluid_preset = FluidPhysicsPreset::Ferrofluid;
+            if prev_preset != ScenePreset::Ferrofluid {
+                FluidMaterialPreset::Ferrofluid.apply(&mut self.mesh_config);
+                if self.render_mode == RenderMode::Particles {
+                    self.render_mode = RenderMode::ScreenSpaceFluid;
+                }
+            }
+        } else if (self.fluid_preset == FluidPhysicsPreset::ZeroG
+            || self.fluid_preset == FluidPhysicsPreset::Ferrofluid)
+            && preset != prev_preset
+        {
+            // Leaving Zero-G or Ferrofluid for another scene restores scene gravity, Water physics,
+            // and ClearWater optics if ferrofluid obsidian material was active.
             let scene_gravity = self.solver.config.gravity;
+            let was_ferro = self.fluid_preset == FluidPhysicsPreset::Ferrofluid;
             self.fluid_preset = FluidPhysicsPreset::Water;
             self.fluid_preset.apply(&mut self.solver.config);
             self.solver.config.gravity = scene_gravity;
+            if was_ferro && self.mesh_config.preset == FluidMaterialPreset::Ferrofluid {
+                FluidMaterialPreset::ClearWater.apply(&mut self.mesh_config);
+            }
         } else if self.fluid_preset != FluidPhysicsPreset::Water
             && self.fluid_preset != FluidPhysicsPreset::Custom
         {
@@ -3584,6 +3600,9 @@ impl LiquidApp {
                 base.viscosity = 0.15;
                 base.tensile_k = 0.005;
             }
+            ScenePreset::Ferrofluid => {
+                FluidPhysicsPreset::Ferrofluid.apply(&mut base);
+            }
             ScenePreset::Empty => {
                 base.gravity = Vec3::new(0.0, -9.81, 0.0);
                 base.viscosity = 0.05;
@@ -3594,6 +3613,8 @@ impl LiquidApp {
             && self.fluid_preset != FluidPhysicsPreset::Custom
             && !(self.current_preset == ScenePreset::ZeroGravityBlobs
                 && self.fluid_preset == FluidPhysicsPreset::ZeroG)
+            && !(self.current_preset == ScenePreset::Ferrofluid
+                && self.fluid_preset == FluidPhysicsPreset::Ferrofluid)
         {
             self.fluid_preset.apply(&mut base);
         }
@@ -3674,6 +3695,7 @@ impl LiquidApp {
             ScenePreset::ObstacleDrop => "obstacle",
             ScenePreset::VortexTornado => "tornado",
             ScenePreset::ZeroGravityBlobs => "zero-g",
+            ScenePreset::Ferrofluid => "ferrofluid",
             ScenePreset::Empty => "empty",
         };
         parts.push(format!("--preset {}", preset_slug));
@@ -3835,6 +3857,8 @@ impl LiquidApp {
             && self.fluid_preset != FluidPhysicsPreset::Custom
             && !(self.current_preset == ScenePreset::ZeroGravityBlobs
                 && self.fluid_preset == FluidPhysicsPreset::ZeroG)
+            && !(self.current_preset == ScenePreset::Ferrofluid
+                && self.fluid_preset == FluidPhysicsPreset::Ferrofluid)
         {
             parts.push(format!("--fluid-preset {}", self.fluid_preset.slug()));
         }
@@ -5894,6 +5918,7 @@ impl LiquidApp {
                     (FluidPhysicsPreset::Honey, "Honey"),
                     (FluidPhysicsPreset::Mercury, "Mercury"),
                     (FluidPhysicsPreset::Lava, "Lava"),
+                    (FluidPhysicsPreset::Ferrofluid, "Ferrofluid"),
                 ] {
                     if ui
                         .selectable_label(self.fluid_preset == p, lbl)
@@ -5989,6 +6014,90 @@ impl LiquidApp {
                 self.apply_fluid_preset(FluidPhysicsPreset::Water);
                 self.solver.config.gravity = Vec3::new(0.0, -9.81, 0.0);
                 self.sim_speed = 1.0;
+            }
+        });
+
+        ui.add_space(6.0);
+
+        // 2b. Ferrofluid & Magnetic Field Controls (Kelvin Dipole + Rosensweig Spikes)
+        Self::section_card(ui, "Magnetic Field (Ferrofluid)", |ui| {
+            ui.horizontal(|ui| {
+                if ui
+                    .selectable_label(self.solver.config.magnetic_strength <= 0.1, "Off")
+                    .clicked()
+                {
+                    self.solver.config.magnetic_strength = 0.0;
+                    self.solver.config.magnetic_pulse_hz = 0.0;
+                }
+                if ui
+                    .selectable_label(
+                        self.solver.config.magnetic_strength > 0.1
+                            && self.solver.config.magnetic_pulse_hz <= 0.05,
+                        "Steady Pole",
+                    )
+                    .clicked()
+                {
+                    if self.solver.config.magnetic_strength <= 0.1 {
+                        self.solver.config.magnetic_strength = 28.0;
+                    }
+                    self.solver.config.magnetic_pulse_hz = 0.0;
+                }
+                if ui
+                    .selectable_label(
+                        self.solver.config.magnetic_strength > 0.1
+                            && self.solver.config.magnetic_pulse_hz > 0.05,
+                        "AC Pulse",
+                    )
+                    .clicked()
+                {
+                    if self.solver.config.magnetic_strength <= 0.1 {
+                        self.solver.config.magnetic_strength = 30.0;
+                    }
+                    self.solver.config.magnetic_pulse_hz = 1.1;
+                }
+            });
+
+            ui.add(
+                egui::Slider::new(&mut self.solver.config.magnetic_strength, 0.0..=60.0)
+                    .text("Field Strength")
+                    .fixed_decimals(1),
+            )
+            .on_hover_text("Kelvin body force + Rosensweig spike instability strength (0 = off)");
+
+            ui.add(
+                egui::Slider::new(&mut self.solver.config.magnetic_spike_freq, 10.0..=48.0)
+                    .text("Spike Density")
+                    .fixed_decimals(1),
+            )
+            .on_hover_text("Rosensweig hexagonal spike spatial frequency k (rad/m)");
+
+            ui.add(
+                egui::Slider::new(&mut self.solver.config.magnetic_pulse_hz, 0.0..=4.0)
+                    .text("AC Pulse")
+                    .suffix(" Hz")
+                    .fixed_decimals(2),
+            )
+            .on_hover_text("Optional oscillating field modulation causing spikes to breathe rhythmically");
+
+            ui.add(
+                egui::Slider::new(&mut self.solver.config.magnet_pos.x, -0.55..=0.55)
+                    .text("Magnet X")
+                    .suffix(" m")
+                    .fixed_decimals(2),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.solver.config.magnet_pos.y, -0.20..=0.35)
+                    .text("Magnet Y")
+                    .suffix(" m")
+                    .fixed_decimals(2),
+            );
+            if !self.is_2d {
+                ui.add(
+                    egui::Slider::new(&mut self.solver.config.magnet_pos.z, -0.55..=0.55)
+                        .text("Magnet Z")
+                        .suffix(" m")
+                        .fixed_decimals(2),
+                );
             }
         });
 

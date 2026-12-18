@@ -15,7 +15,7 @@
         <div class="logo">
             <span class="logo-icon">🌊</span>
             <div class="logo-stack">
-                <span class="logo-title">LiquidRust <span class="studio-tag">STUDIO</span> <a class="version-tag" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.2.0" target="_blank" rel="noopener" title="View Liquid Rust v1.2.0 Release">v1.2.0</a></span>
+                <span class="logo-title">LiquidRust <span class="studio-tag">STUDIO</span> <a class="version-tag" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.3.0" target="_blank" rel="noopener" title="View Liquid Rust v1.3.0 Release">v1.3.0</a></span>
                 <small id="badge-backend" class="badge-backend webgpu">⚡ WebGPU</small>
             </div>
         </div>
@@ -45,6 +45,7 @@
                     <option value="obstacle">🛑 Obstacle Drop</option>
                     <option value="vortex">🌪️ Vortex Tornado</option>
                     <option value="zero_g">🌌 Zero-Gravity Blobs</option>
+                    <option value="ferrofluid">🧲 Ferrofluid Spikes</option>
                 </select>
             </div>
 
@@ -224,6 +225,62 @@
                         </div>
                     </div>
                 </div>
+
+                <div class="panel-section">
+                    <div class="panel-header">
+                        <h3>🧲 Magnetic Field (Ferrofluid)</h3>
+                        <span class="toggle-arrow">▼</span>
+                    </div>
+                    <div class="panel-content">
+                        <div class="speed-presets">
+                            <button id="btn-mag-off" class="btn-chip active" type="button" title="Disable Magnetic Field">Off</button>
+                            <button id="btn-mag-steady" class="btn-chip" type="button" title="Steady DC Neodymium Pole">Steady</button>
+                            <button id="btn-mag-pulse" class="btn-chip" type="button" title="Oscillating AC Magnetic Spikes">AC Pulse</button>
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-label">
+                                <span title="Kelvin body force &amp; Rosensweig normal-field spike strength">Field Strength</span>
+                                <span id="val-mag-strength" class="badge">0.0</span>
+                            </div>
+                            <input type="range" id="slider-mag-strength" min="0.0" max="60.0" step="0.5" value="0.0">
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-label">
+                                <span title="Hexagonal Rosensweig spike spatial wavenumber k">Spike Density</span>
+                                <span id="val-mag-freq" class="badge">26.0</span>
+                            </div>
+                            <input type="range" id="slider-mag-freq" min="10.0" max="48.0" step="0.5" value="26.0">
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-label">
+                                <span title="AC magnetic field pulse frequency">AC Pulse</span>
+                                <span id="val-mag-pulse" class="badge">0.00 Hz</span>
+                            </div>
+                            <input type="range" id="slider-mag-pulse" min="0.0" max="4.0" step="0.05" value="0.0">
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-label">
+                                <span>Magnet X</span>
+                                <span id="val-mag-x" class="badge">0.00 m</span>
+                            </div>
+                            <input type="range" id="slider-mag-x" min="-0.55" max="0.55" step="0.02" value="0.0">
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-label">
+                                <span>Magnet Y</span>
+                                <span id="val-mag-y" class="badge">-0.04 m</span>
+                            </div>
+                            <input type="range" id="slider-mag-y" min="-0.20" max="0.35" step="0.02" value="-0.04">
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-label">
+                                <span>Magnet Z (3D)</span>
+                                <span id="val-mag-z" class="badge">0.00 m</span>
+                            </div>
+                            <input type="range" id="slider-mag-z" min="-0.55" max="0.55" step="0.02" value="0.0">
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- TAB 3: LIVE OPTICAL MATERIAL, TEXTURES & SHADING -->
@@ -296,6 +353,7 @@
                                 <option value="purple">🔮 Royal Purple</option>
                                 <option value="milk">🥛 Creamy Milk</option>
                                 <option value="chrome">🪞 Liquid Chrome</option>
+                                <option value="ferrofluid">🧲 Ferrofluid (Obsidian)</option>
                                 <option value="custom">🎨 Custom Optical Tint</option>
                             </select>
                         </div>
@@ -399,12 +457,12 @@
         <!-- Pinned OS-Aware Native App Download Card -->
         <div class="download-card">
             <div class="download-top">
-                <span class="download-title">🖥 Native App <span class="card-version-pill">v1.2.0</span></span>
+                <span class="download-title">🖥 Native App <span class="card-version-pill">v1.3.0</span></span>
                 <span id="download-os-label" class="os-pill">Detecting OS…</span>
             </div>
             <p class="download-desc">Full-speed Vulkan/Metal GPU solver + 3D surface-mesh CLI renderer.</p>
-            <a id="btn-download-app" class="btn-download" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.2.0" target="_blank" rel="noopener">
-                ⬇ Download LiquidRust v1.2.0
+            <a id="btn-download-app" class="btn-download" href="https://github.com/polychroms/liquid-rust/releases/tag/v1.3.0" target="_blank" rel="noopener">
+                ⬇ Download LiquidRust v1.3.0
             </a>
             <div id="download-alt-links" class="download-alt-links"></div>
         </div>
@@ -432,6 +490,6 @@
         </div>
     </div>
 
-    <script type="module" src="js/app.js?v=20261208b"></script>
+    <script type="module" src="js/app.js?v=20261218a"></script>
 </body>
 </html>

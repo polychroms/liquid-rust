@@ -13,6 +13,7 @@ pub enum ScenePreset {
     ObstacleDrop,
     VortexTornado,
     ZeroGravityBlobs,
+    Ferrofluid,
     Empty,
 }
 
@@ -24,6 +25,7 @@ impl ScenePreset {
         ScenePreset::ObstacleDrop,
         ScenePreset::VortexTornado,
         ScenePreset::ZeroGravityBlobs,
+        ScenePreset::Ferrofluid,
         ScenePreset::Empty,
     ];
 
@@ -35,6 +37,7 @@ impl ScenePreset {
             ScenePreset::ObstacleDrop => "Fluid onto Obstacle",
             ScenePreset::VortexTornado => "Swirling Vortex / Tornado",
             ScenePreset::ZeroGravityBlobs => "Zero-G Droplet Coalescence",
+            ScenePreset::Ferrofluid => "Ferrofluid (Magnetic Spikes)",
             ScenePreset::Empty => "Empty Basin (Faucets / Inflow)",
         }
     }
@@ -47,6 +50,7 @@ impl ScenePreset {
             ScenePreset::ObstacleDrop => "obstacle",
             ScenePreset::VortexTornado => "vortex",
             ScenePreset::ZeroGravityBlobs => "zero-g",
+            ScenePreset::Ferrofluid => "ferrofluid",
             ScenePreset::Empty => "empty",
         }
     }
@@ -59,6 +63,9 @@ impl ScenePreset {
             "obstacle" | "obstacle-drop" => Some(ScenePreset::ObstacleDrop),
             "vortex" | "tornado" | "vortex-tornado" => Some(ScenePreset::VortexTornado),
             "zero-g" | "zerog" | "zero-gravity" => Some(ScenePreset::ZeroGravityBlobs),
+            "ferrofluid" | "ferro" | "magnetic" | "magnet" | "spikes" => {
+                Some(ScenePreset::Ferrofluid)
+            }
             "empty" | "basin" | "faucet" => Some(ScenePreset::Empty),
             _ => None,
         }
@@ -201,8 +208,10 @@ impl SceneGenerator {
 
         let spacing = solver.config.spacing;
         let wall_inset = (solver.config.particle_radius - 0.45 * spacing).max(0.0);
-        // Reset scene-overridden tensile pressure so ZeroGravityBlobs does not leak into normal presets.
+        // Reset scene-overridden tensile pressure and magnetic fields so specialized scenes never leak.
         solver.config.tensile_k = 0.001;
+        solver.config.magnetic_strength = 0.0;
+        solver.config.magnetic_pulse_hz = 0.0;
 
         if solver.is_2d {
             solver.config.rest_density =
@@ -358,6 +367,30 @@ impl SceneGenerator {
                         &mut id,
                     );
                     for p in b2 {
+                        solver.add_particle(p);
+                    }
+                }
+                ScenePreset::Ferrofluid => {
+                    solver.bounds = Aabb::new(Vec3::new(-0.8, 0.0, -0.05), Vec3::new(0.8, 1.1, 0.05));
+                    solver.config.gravity = Vec3::new(0.0, -9.81, 0.0);
+                    solver.config.viscosity = 0.22;
+                    solver.config.surface_tension = 0.115;
+                    solver.config.vorticity = 0.018;
+                    solver.config.tensile_k = 0.0025;
+                    solver.config.magnetic_strength = 28.0;
+                    solver.config.magnet_pos = Vec3::new(0.0, -0.04, 0.0);
+                    solver.config.magnetic_spike_freq = 26.0;
+                    solver.config.magnetic_pulse_hz = 0.0;
+
+                    let pool = Self::spawn_block(
+                        Vec3::new(-0.56, wall_inset, 0.0),
+                        Vec3::new(0.56, 0.22, 0.0),
+                        spacing,
+                        Vec3::ZERO,
+                        &mut id,
+                    );
+                    for mut p in pool {
+                        p.position.z = 0.0;
                         solver.add_particle(p);
                     }
                 }
@@ -532,6 +565,29 @@ impl SceneGenerator {
                         solver.add_particle(p);
                     }
                 }
+                ScenePreset::Ferrofluid => {
+                    solver.bounds = Aabb::new(Vec3::new(-0.65, 0.0, -0.65), Vec3::new(0.65, 1.0, 0.65));
+                    solver.config.gravity = Vec3::new(0.0, -9.81, 0.0);
+                    solver.config.viscosity = 0.22;
+                    solver.config.surface_tension = 0.115;
+                    solver.config.vorticity = 0.018;
+                    solver.config.tensile_k = 0.0025;
+                    solver.config.magnetic_strength = 28.0;
+                    solver.config.magnet_pos = Vec3::new(0.0, -0.04, 0.0);
+                    solver.config.magnetic_spike_freq = 26.0;
+                    solver.config.magnetic_pulse_hz = 0.0;
+
+                    let pool = Self::spawn_block(
+                        Vec3::new(-0.46, wall_inset, -0.46),
+                        Vec3::new(0.46, 0.22, 0.46),
+                        spacing,
+                        Vec3::ZERO,
+                        &mut id,
+                    );
+                    for p in pool {
+                        solver.add_particle(p);
+                    }
+                }
                 ScenePreset::Empty => {
                     solver.bounds = Aabb::new(Vec3::new(-0.8, 0.0, -0.45), Vec3::new(0.8, 1.2, 0.45));
                     solver.config.gravity = Vec3::new(0.0, -9.81, 0.0);
@@ -542,7 +598,10 @@ impl SceneGenerator {
 
         if matches!(
             preset,
-            ScenePreset::DamBreak | ScenePreset::DoubleDamBreak | ScenePreset::ObstacleDrop
+            ScenePreset::DamBreak
+                | ScenePreset::DoubleDamBreak
+                | ScenePreset::ObstacleDrop
+                | ScenePreset::Ferrofluid
         ) {
             Self::apply_spawn_jitter(
                 &mut solver.particles,

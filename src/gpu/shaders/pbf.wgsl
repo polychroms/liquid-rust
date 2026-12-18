@@ -32,6 +32,8 @@ struct SimulationUniforms {
     colliders: array<GpuCollider, 16>,
     chamber_info: vec4<f32>,
     boundary_params: vec4<f32>,
+    magnetic_pos_strength: vec4<f32>, // xyz = magnet_pos, w = effective magnetic_strength
+    magnetic_params: vec4<f32>,       // x = spike_freq
 };
 
 struct Particle {
@@ -549,6 +551,69 @@ fn boundary_contribution_gpu(pos: vec3<f32>) -> BoundaryContrib {
     return bc;
 }
 
+fn compute_ferrofluid_accel_gpu(pos: vec3<f32>, is_2d: bool) -> vec3<f32> {
+    let eff_strength = uniforms.magnetic_pos_strength.w;
+    if (eff_strength <= 1e-4) {
+        return vec3<f32>(0.0);
+    }
+
+    let m_pos = uniforms.magnetic_pos_strength.xyz;
+    let dx = pos.x - m_pos.x;
+    let dz = select(pos.z - m_pos.z, 0.0, is_2d);
+    let dy = max(pos.y - m_pos.y, 0.02);
+
+    let r_horiz2 = dx * dx + dz * dz;
+    let env_r = exp(-r_horiz2 / (2.0 * 0.44 * 0.44));
+    let env_y = exp(-dy / 0.50);
+    let env = env_r * env_y;
+
+    let k = clamp(uniforms.magnetic_params.x, 6.0, 60.0);
+    var mode = 0.0;
+    var gx = 0.0;
+    var gz = 0.0;
+    if (is_2d) {
+        let p1 = k * dx;
+        mode = cos(p1);
+        gx = -k * sin(p1);
+    } else {
+        let s60 = 0.8660254;
+        let p1 = k * dx;
+        let p2 = k * (0.5 * dx + s60 * dz);
+        let p3 = k * (-0.5 * dx + s60 * dz);
+        mode = (cos(p1) + cos(p2) + cos(p3)) / 3.0;
+        gx = -k * (sin(p1) + 0.5 * sin(p2) - 0.5 * sin(p3)) / 3.0;
+        gz = -k * (s60 * sin(p2) + s60 * sin(p3)) / 3.0;
+    }
+
+    let h_frac = clamp((dy - 0.06) / 0.42, 0.0, 1.0);
+    let thresh = 0.05 + 0.72 * h_frac;
+    let cone_crest = clamp((mode - thresh) / max(1.0 - thresh, 0.1), 0.0, 1.0);
+    let base_crest = clamp((mode - 0.05) / 0.95, 0.0, 1.0);
+    let height_taper = clamp(1.0 - dy / 0.52, -0.25, 1.0);
+
+    let f_lift_y = eff_strength * env * (cone_crest * cone_crest) * height_taper * 1.55;
+    let valley = max(-mode, 0.0);
+    let f_valley_y = -eff_strength * env * (0.22 + 0.65 * valley);
+
+    let pinch_scale = eff_strength * env * (0.35 + 0.85 * base_crest) * (0.95 / k);
+    var fx = gx * pinch_scale;
+    var fz = gz * pinch_scale;
+
+    let r_hor = sqrt(r_horiz2 + 0.02);
+    let inward = eff_strength * 0.42 * exp(-r_horiz2 / (2.0 * 0.65 * 0.65)) * exp(-dy / 0.55);
+    fx += (-dx / r_hor) * inward;
+    if (!is_2d) {
+        fz += (-dz / r_hor) * inward;
+    }
+
+    var f = vec3<f32>(fx, f_lift_y + f_valley_y, select(fz, 0.0, is_2d));
+    let flen = length(f);
+    if (flen > 85.0) {
+        f *= 85.0 / flen;
+    }
+    return f;
+}
+
 // 1. Predict positions with gravity & user interaction
 @compute @workgroup_size(256)
 fn predict_positions(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -598,7 +663,10 @@ fn predict_positions(@builtin(global_invocation_id) id: vec3<u32>) {
         f_wave.x = wave_accel_x * paddle_w;
     }
 
-    let accel = uniforms.gravity.xyz + f_user + f_wave;
+    let is_2d = (uniforms.counts.w & 0x80000000u) != 0u;
+    let f_mag = compute_ferrofluid_accel_gpu(p_pos, is_2d);
+
+    let accel = uniforms.gravity.xyz + f_user + f_wave + f_mag;
     vel += accel * dt;
     var pred = p_pos + vel * dt;
     
@@ -612,7 +680,6 @@ fn predict_positions(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
     
-    let is_2d = (uniforms.counts.w & 0x80000000u) != 0u;
     if (is_2d) {
         pred.z = 0.0;
         vel.z = 0.0;

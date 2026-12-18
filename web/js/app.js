@@ -4,27 +4,28 @@
 
 import { Vec3, Ray } from './math.js?v=20261113b';
 import { Camera } from './camera.js?v=20261113b';
-import { PbfSolver, ScenePreset } from './pbf-solver.js?v=20261113b';
+import { PbfSolver, ScenePreset } from './pbf-solver.js?v=20261218a';
 import { GlRenderer } from './gl-renderer.js?v=20261120b';
-import { WebGpuSolver } from './webgpu-solver.js?v=20261113b';
-import { WebGpuRenderer } from './webgpu-renderer.js?v=20261120b';
+import { WebGpuSolver } from './webgpu-solver.js?v=20261218a';
+import { WebGpuRenderer } from './webgpu-renderer.js?v=20261218a';
 
 const RELEASE_LATEST = 'https://github.com/polychroms/liquid-rust/releases/latest';
 const RELEASE_DL = `${RELEASE_LATEST}/download`;
-const RELEASE_VER_DL = 'https://github.com/polychroms/liquid-rust/releases/download/v1.2.0';
+const RELEASE_VER_DL = 'https://github.com/polychroms/liquid-rust/releases/download/v1.3.0';
 const ANDROID_APK_URL = `${RELEASE_DL}/liquid-rust-android.apk`;
 const IOS_IPA_URL = `${RELEASE_DL}/liquid-rust-ios.ipa`;
 
 const MATERIAL_PRESETS = {
-    water:   { shallow: '#38bdf8', deep: '#0c3b8a', ior: 1.333, roughness: 0.045, specular: 1.35, refraction: 0.42, metallic: 0.00, foam: 0.35 },
-    ocean:   { shallow: '#2199d6', deep: '#031733', ior: 1.340, roughness: 0.065, specular: 1.30, refraction: 0.38, metallic: 0.00, foam: 0.55 },
-    lagoon:  { shallow: '#3de8db', deep: '#055261', ior: 1.335, roughness: 0.040, specular: 1.40, refraction: 0.48, metallic: 0.00, foam: 0.25 },
-    amber:   { shallow: '#fcb82e', deep: '#5c1403', ior: 1.540, roughness: 0.055, specular: 1.45, refraction: 0.52, metallic: 0.00, foam: 0.12 },
-    wine:    { shallow: '#c71f47', deep: '#24030d', ior: 1.360, roughness: 0.050, specular: 1.30, refraction: 0.32, metallic: 0.00, foam: 0.10 },
-    emerald: { shallow: '#33eb85', deep: '#03381f', ior: 1.520, roughness: 0.042, specular: 1.50, refraction: 0.48, metallic: 0.00, foam: 0.15 },
-    purple:  { shallow: '#b057fa', deep: '#290657', ior: 1.400, roughness: 0.055, specular: 1.45, refraction: 0.54, metallic: 0.00, foam: 0.22 },
-    milk:    { shallow: '#fafcff', deep: '#d9e3f0', ior: 1.350, roughness: 0.180, specular: 0.85, refraction: 0.08, metallic: 0.00, foam: 0.05 },
-    chrome:  { shallow: '#e6ecf5', deep: '#6a788e', ior: 2.400, roughness: 0.025, specular: 2.30, refraction: 0.00, metallic: 0.94, foam: 0.00 },
+    water:      { shallow: '#38bdf8', deep: '#0c3b8a', ior: 1.333, roughness: 0.045, specular: 1.35, refraction: 0.42, metallic: 0.00, foam: 0.35 },
+    ocean:      { shallow: '#2199d6', deep: '#031733', ior: 1.340, roughness: 0.065, specular: 1.30, refraction: 0.38, metallic: 0.00, foam: 0.55 },
+    lagoon:     { shallow: '#3de8db', deep: '#055261', ior: 1.335, roughness: 0.040, specular: 1.40, refraction: 0.48, metallic: 0.00, foam: 0.25 },
+    amber:      { shallow: '#fcb82e', deep: '#5c1403', ior: 1.540, roughness: 0.055, specular: 1.45, refraction: 0.52, metallic: 0.00, foam: 0.12 },
+    wine:       { shallow: '#c71f47', deep: '#24030d', ior: 1.360, roughness: 0.050, specular: 1.30, refraction: 0.32, metallic: 0.00, foam: 0.10 },
+    emerald:    { shallow: '#33eb85', deep: '#03381f', ior: 1.520, roughness: 0.042, specular: 1.50, refraction: 0.48, metallic: 0.00, foam: 0.15 },
+    purple:     { shallow: '#b057fa', deep: '#290657', ior: 1.400, roughness: 0.055, specular: 1.45, refraction: 0.54, metallic: 0.00, foam: 0.22 },
+    milk:       { shallow: '#fafcff', deep: '#d9e3f0', ior: 1.350, roughness: 0.180, specular: 0.85, refraction: 0.08, metallic: 0.00, foam: 0.05 },
+    chrome:     { shallow: '#e6ecf5', deep: '#6a788e', ior: 2.400, roughness: 0.025, specular: 2.30, refraction: 0.00, metallic: 0.94, foam: 0.00 },
+    ferrofluid: { shallow: '#364356', deep: '#070a10', ior: 2.250, roughness: 0.030, specular: 2.80, refraction: 0.00, metallic: 0.28, foam: 0.00 },
 };
 
 const TEX_NAME_TO_ID = {
@@ -177,13 +178,27 @@ class LiquidApp {
         // Refine OS / Arch download detection using GPU & high-entropy UA hints
         this.detectOsDownload(this.gpuHint);
 
-        // Lock defaults to 2D Planar Mode & Draft Quality
+        // Lock defaults to 2D Planar Mode & Draft Quality (with optional URL query overrides)
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlMode = urlParams.get('mode');
+        if (urlMode === '3d') {
+            document.getElementById('toggle-2d').checked = false;
+            document.getElementById('mode-label').textContent = '3D Fluid Viewport';
+        }
+        const urlPreset = urlParams.get('preset');
+        if (urlPreset && Object.values(ScenePreset).includes(urlPreset)) {
+            this.currentPreset = urlPreset;
+            document.getElementById('select-preset').value = urlPreset;
+        }
         const is2D = document.getElementById('toggle-2d').checked;
         const quality = document.getElementById('select-quality').value;
         this.solver.set2D(is2D);
         this.solver.setQuality(quality);
         this.camera.reset(is2D);
         this.solver.loadPreset(this.currentPreset);
+        if (this.currentPreset === ScenePreset.FERROFLUID && this.applyMaterialPreset) {
+            this.applyMaterialPreset('ferrofluid');
+        }
         this.syncObstacleFromSolver();
         this.syncKernelReadout();
         this.updateStats(60);
@@ -220,6 +235,33 @@ class LiquidApp {
         const gMag = Math.abs(this.solver.gravity.y);
         document.getElementById('slider-gravity').value = gMag;
         document.getElementById('val-gravity').textContent = gMag.toFixed(1) + ' m/s²';
+
+        document.getElementById('slider-vorticity').value = this.solver.vorticity;
+        document.getElementById('val-vorticity').textContent = this.solver.vorticity.toFixed(3);
+        document.getElementById('slider-cohesion').value = this.solver.surfaceTension;
+        document.getElementById('val-cohesion').textContent = this.solver.surfaceTension.toFixed(3);
+        document.getElementById('slider-visc').value = this.solver.viscosity;
+        document.getElementById('val-visc').textContent = this.solver.viscosity.toFixed(3);
+
+        const magStr = this.solver.magneticStrength || 0.0;
+        const magFreq = this.solver.magneticSpikeFreq || 26.0;
+        const magPulse = this.solver.magneticPulseHz || 0.0;
+        const magPos = this.solver.magnetPos || { x: 0, y: -0.04, z: 0 };
+        document.getElementById('slider-mag-strength').value = magStr;
+        document.getElementById('val-mag-strength').textContent = magStr.toFixed(1);
+        document.getElementById('slider-mag-freq').value = magFreq;
+        document.getElementById('val-mag-freq').textContent = magFreq.toFixed(1);
+        document.getElementById('slider-mag-pulse').value = magPulse;
+        document.getElementById('val-mag-pulse').textContent = magPulse.toFixed(2) + ' Hz';
+        document.getElementById('slider-mag-x').value = magPos.x;
+        document.getElementById('val-mag-x').textContent = magPos.x.toFixed(2) + ' m';
+        document.getElementById('slider-mag-y').value = magPos.y;
+        document.getElementById('val-mag-y').textContent = magPos.y.toFixed(2) + ' m';
+        document.getElementById('slider-mag-z').value = magPos.z;
+        document.getElementById('val-mag-z').textContent = magPos.z.toFixed(2) + ' m';
+        document.getElementById('btn-mag-off').classList.toggle('active', magStr <= 0.1);
+        document.getElementById('btn-mag-steady').classList.toggle('active', magStr > 0.1 && magPulse <= 0.05);
+        document.getElementById('btn-mag-pulse').classList.toggle('active', magStr > 0.1 && magPulse > 0.05);
     }
 
     updateStats(fps = null) {
@@ -398,9 +440,19 @@ class LiquidApp {
         // Scene Preset
         const presetSelect = document.getElementById('select-preset');
         presetSelect.addEventListener('change', (e) => {
+            const prevPreset = this.currentPreset;
             this.currentPreset = e.target.value;
             if (this.solver) {
                 this.solver.loadPreset(this.currentPreset);
+                if (this.currentPreset === ScenePreset.FERROFLUID && this.applyMaterialPreset) {
+                    this.applyMaterialPreset('ferrofluid');
+                } else if (
+                    prevPreset === ScenePreset.FERROFLUID &&
+                    document.getElementById('mat-preset').value === 'ferrofluid' &&
+                    this.applyMaterialPreset
+                ) {
+                    this.applyMaterialPreset('water');
+                }
                 this.syncObstacleFromSolver();
                 this.updateStats();
             }
@@ -487,6 +539,63 @@ class LiquidApp {
             gravityVal.textContent = g.toFixed(1) + ' m/s²';
         });
 
+        // Magnetic Field (Ferrofluid) Controls
+        document.getElementById('btn-mag-off').addEventListener('click', () => {
+            if (!this.solver) return;
+            this.solver.magneticStrength = 0.0;
+            this.solver.magneticPulseHz = 0.0;
+            this.syncObstacleFromSolver();
+        });
+        document.getElementById('btn-mag-steady').addEventListener('click', () => {
+            if (!this.solver) return;
+            if (this.solver.magneticStrength <= 0.1) this.solver.magneticStrength = 28.0;
+            this.solver.magneticPulseHz = 0.0;
+            this.syncObstacleFromSolver();
+        });
+        document.getElementById('btn-mag-pulse').addEventListener('click', () => {
+            if (!this.solver) return;
+            if (this.solver.magneticStrength <= 0.1) this.solver.magneticStrength = 30.0;
+            this.solver.magneticPulseHz = 1.1;
+            this.syncObstacleFromSolver();
+        });
+        document.getElementById('slider-mag-strength').addEventListener('input', (e) => {
+            const v = parseFloat(e.target.value);
+            if (this.solver) this.solver.magneticStrength = v;
+            document.getElementById('val-mag-strength').textContent = v.toFixed(1);
+            const pulse = this.solver ? this.solver.magneticPulseHz : 0.0;
+            document.getElementById('btn-mag-off').classList.toggle('active', v <= 0.1);
+            document.getElementById('btn-mag-steady').classList.toggle('active', v > 0.1 && pulse <= 0.05);
+            document.getElementById('btn-mag-pulse').classList.toggle('active', v > 0.1 && pulse > 0.05);
+        });
+        document.getElementById('slider-mag-freq').addEventListener('input', (e) => {
+            const v = parseFloat(e.target.value);
+            if (this.solver) this.solver.magneticSpikeFreq = v;
+            document.getElementById('val-mag-freq').textContent = v.toFixed(1);
+        });
+        document.getElementById('slider-mag-pulse').addEventListener('input', (e) => {
+            const v = parseFloat(e.target.value);
+            if (this.solver) this.solver.magneticPulseHz = v;
+            document.getElementById('val-mag-pulse').textContent = v.toFixed(2) + ' Hz';
+            const str = this.solver ? this.solver.magneticStrength : 0.0;
+            document.getElementById('btn-mag-steady').classList.toggle('active', str > 0.1 && v <= 0.05);
+            document.getElementById('btn-mag-pulse').classList.toggle('active', str > 0.1 && v > 0.05);
+        });
+        document.getElementById('slider-mag-x').addEventListener('input', (e) => {
+            const v = parseFloat(e.target.value);
+            if (this.solver) this.solver.magnetPos.x = v;
+            document.getElementById('val-mag-x').textContent = v.toFixed(2) + ' m';
+        });
+        document.getElementById('slider-mag-y').addEventListener('input', (e) => {
+            const v = parseFloat(e.target.value);
+            if (this.solver) this.solver.magnetPos.y = v;
+            document.getElementById('val-mag-y').textContent = v.toFixed(2) + ' m';
+        });
+        document.getElementById('slider-mag-z').addEventListener('input', (e) => {
+            const v = parseFloat(e.target.value);
+            if (this.solver) this.solver.magnetPos.z = v;
+            document.getElementById('val-mag-z').textContent = v.toFixed(2) + ' m';
+        });
+
         // Colliders & Obstacles
         document.getElementById('check-obstacle').addEventListener('change', (e) => {
             if (this.solver) this.solver.obstacleEnabled = e.target.checked;
@@ -571,10 +680,11 @@ class LiquidApp {
             }
         };
 
-        matPreset.addEventListener('change', (e) => {
-            const p = MATERIAL_PRESETS[e.target.value];
+        const applyMaterialPreset = (key) => {
+            const p = MATERIAL_PRESETS[key];
             ensureMaterialMode();
             if (!p) return;
+            matPreset.value = key;
 
             matShallow.value = p.shallow;
             matDeep.value = p.deep;
@@ -602,6 +712,11 @@ class LiquidApp {
             this.renderOpts.refraction = p.refraction;
             this.renderOpts.metallic = p.metallic;
             this.renderOpts.foamAmount = p.foam;
+        };
+        this.applyMaterialPreset = applyMaterialPreset;
+
+        matPreset.addEventListener('change', (e) => {
+            applyMaterialPreset(e.target.value);
         });
 
         const onCustomColor = () => {

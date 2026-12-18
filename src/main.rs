@@ -39,7 +39,7 @@ struct Args {
     #[arg(long, help_heading = "Scene & Container")]
     save_scene: Option<PathBuf>,
 
-    /// Scene preset: dam-break, double-dam, splash, obstacle, tornado, zero-g, empty
+    /// Scene preset: dam-break, double-dam, splash, obstacle, tornado, zero-g, ferrofluid, empty
     #[arg(long, help_heading = "Scene & Container")]
     preset: Option<String>,
 
@@ -137,7 +137,7 @@ struct Args {
     dt: Option<f32>,
 
     // ======================== FLUID PHYSICS & SOLVER ========================
-    /// Physical substance preset: water, ocean, oil, honey, glycerin, mercury, lava, zero-g
+    /// Physical substance preset: water, ocean, oil, honey, glycerin, mercury, lava, zero-g, ferrofluid
     #[arg(long, alias = "substance", help_heading = "Fluid Physics & Solver")]
     fluid_preset: Option<String>,
 
@@ -271,7 +271,7 @@ struct Args {
     camera_orbit: Option<f32>,
 
     // ======================== SURFACE MESH & PBR OPTICS ========================
-    /// Surface mesh material preset: water [default], ocean, lagoon, amber, wine, emerald, purple, milk, chrome, custom
+    /// Surface mesh material preset: water [default], ocean, lagoon, amber, wine, emerald, purple, milk, chrome, ferrofluid, custom
     #[arg(long, help_heading = "Surface Mesh & PBR Optics")]
     mesh_material: Option<String>,
 
@@ -439,6 +439,7 @@ fn parse_preset(name: Option<&str>, has_faucets: bool) -> ScenePreset {
             "obstacle" | "drop" | "obstacledrop" | "obstacle-drop" => ScenePreset::ObstacleDrop,
             "tornado" | "vortex" | "vortex-tornado" => ScenePreset::VortexTornado,
             "zero-g" | "zerog" | "blobs" | "zero-gravity" => ScenePreset::ZeroGravityBlobs,
+            "ferrofluid" | "ferro" | "magnetic" | "magnet" | "spikes" => ScenePreset::Ferrofluid,
             "empty" | "none" | "basin" | "faucet" => ScenePreset::Empty,
             _ => {
                 eprintln!("Unknown preset '{}', defaulting to dam-break", s);
@@ -778,7 +779,7 @@ fn apply_cli_physics_overrides(
             *fluid_preset_out = fp;
         } else {
             eprintln!(
-                "Warning: unknown --fluid-preset '{}' (expected water, ocean, oil, honey, glycerin, mercury, lava, zero-g)",
+                "Warning: unknown --fluid-preset '{}' (expected water, ocean, oil, honey, glycerin, mercury, lava, zero-g, ferrofluid)",
                 fp_str
             );
         }
@@ -1564,6 +1565,7 @@ fn run_headless(
             ScenePreset::ObstacleDrop => 0.38f32,
             ScenePreset::VortexTornado => 0.30f32,
             ScenePreset::ZeroGravityBlobs => 0.25f32,
+            ScenePreset::Ferrofluid => 0.19f32,
             ScenePreset::Empty => 0.40f32,
         };
         let s = (approx_vol / (target_n as f32).max(100.0)).cbrt();
@@ -1593,6 +1595,15 @@ fn run_headless(
     }
     solver.set_chamber(chamber);
     SceneGenerator::setup_scene(&mut solver, preset);
+    if preset == ScenePreset::Ferrofluid && loaded_scene.is_none() {
+        fluid_preset = FluidPhysicsPreset::Ferrofluid;
+        if args.mesh_material.is_none()
+            && args.mesh_color.is_none()
+            && args.mesh_deep_color.is_none()
+        {
+            FluidMaterialPreset::Ferrofluid.apply(&mut mesh_cfg);
+        }
+    }
 
     // Preserve loaded JSON solver parameters if no preset override was requested, then apply explicit CLI physics flags
     if let Some(sc_cfg) = loaded_solver_override {
@@ -2423,7 +2434,24 @@ fn run_gui(
             if let Some(rm) = render_mode_override {
                 app.render_mode = rm;
             }
-            app.mesh_config = mesh_cfg;
+            let has_explicit_mesh_args = loaded_scene.is_some()
+                || args.mesh_material.is_some()
+                || args.mesh_color.is_some()
+                || args.mesh_deep_color.is_some()
+                || args.mesh_opacity.is_some()
+                || args.mesh_absorption.is_some()
+                || args.mesh_foam.is_some()
+                || args.mesh_texture.is_some()
+                || args.mesh_ior.is_some()
+                || args.mesh_roughness.is_some()
+                || args.mesh_specular.is_some()
+                || args.mesh_refraction.is_some()
+                || args.mesh_sss.is_some()
+                || args.mesh_reflection.is_some()
+                || args.mesh_metallic.is_some();
+            if has_explicit_mesh_args || app.current_preset != ScenePreset::Ferrofluid {
+                app.mesh_config = mesh_cfg;
+            }
             app.sync_sun_angles_from_dir();
             if let Some(ref cm) = args.color_mode {
                 app.color_mode = parse_color_mode(cm);

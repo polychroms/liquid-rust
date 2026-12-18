@@ -238,6 +238,7 @@ pub enum FluidPhysicsPreset {
     Mercury,
     Lava,
     ZeroG,
+    Ferrofluid,
     Custom,
 }
 
@@ -251,6 +252,7 @@ impl FluidPhysicsPreset {
         FluidPhysicsPreset::Mercury,
         FluidPhysicsPreset::Lava,
         FluidPhysicsPreset::ZeroG,
+        FluidPhysicsPreset::Ferrofluid,
     ];
 
     pub fn name(&self) -> &'static str {
@@ -263,6 +265,7 @@ impl FluidPhysicsPreset {
             FluidPhysicsPreset::Mercury => "Liquid Mercury",
             FluidPhysicsPreset::Lava => "Molten Lava",
             FluidPhysicsPreset::ZeroG => "Zero-G Gel",
+            FluidPhysicsPreset::Ferrofluid => "Ferrofluid (Magnetic)",
             FluidPhysicsPreset::Custom => "Custom",
         }
     }
@@ -277,6 +280,7 @@ impl FluidPhysicsPreset {
             FluidPhysicsPreset::Mercury => "mercury",
             FluidPhysicsPreset::Lava => "lava",
             FluidPhysicsPreset::ZeroG => "zero-g",
+            FluidPhysicsPreset::Ferrofluid => "ferrofluid",
             FluidPhysicsPreset::Custom => "custom",
         }
     }
@@ -291,12 +295,19 @@ impl FluidPhysicsPreset {
             "mercury" | "quicksilver" => Some(FluidPhysicsPreset::Mercury),
             "lava" | "magma" => Some(FluidPhysicsPreset::Lava),
             "zero-g" | "zerog" | "gel" => Some(FluidPhysicsPreset::ZeroG),
+            "ferrofluid" | "ferro" | "magnetite" | "magnetic" => {
+                Some(FluidPhysicsPreset::Ferrofluid)
+            }
             "custom" => Some(FluidPhysicsPreset::Custom),
             _ => None,
         }
     }
 
     pub fn apply(&self, config: &mut SolverConfig) {
+        if *self != FluidPhysicsPreset::Ferrofluid && *self != FluidPhysicsPreset::Custom {
+            config.magnetic_strength = 0.0;
+            config.magnetic_pulse_hz = 0.0;
+        }
         match self {
             FluidPhysicsPreset::Water => {
                 config.viscosity = 0.10;
@@ -392,9 +403,92 @@ impl FluidPhysicsPreset {
                 config.restitution = 0.06;
                 config.boundary_friction = 0.96;
             }
+            FluidPhysicsPreset::Ferrofluid => {
+                config.viscosity = 0.22;
+                config.surface_tension = 0.115;
+                config.vorticity = 0.018;
+                config.tensile_k = 0.0025;
+                config.air_drag = 0.20;
+                config.restitution = 0.00;
+                config.boundary_friction = 0.85;
+                config.magnetic_strength = 28.0;
+                config.magnet_pos = Vec3::new(0.0, -0.04, 0.0);
+                config.magnetic_spike_freq = 26.0;
+                config.magnetic_pulse_hz = 0.0;
+                if config.gravity.length_squared() < 1e-4 {
+                    config.gravity = Vec3::new(0.0, -9.81, 0.0);
+                }
+            }
             FluidPhysicsPreset::Custom => {}
         }
     }
+}
+
+/// Kelvin dipole pull + Rosensweig normal-field conical spike instability acceleration.
+#[inline]
+pub fn compute_ferrofluid_accel(
+    pos: Vec3,
+    magnet_pos: Vec3,
+    effective_strength: f32,
+    spike_freq: f32,
+    is_2d: bool,
+) -> Vec3 {
+    if effective_strength <= 1e-4 {
+        return Vec3::ZERO;
+    }
+
+    let dx = pos.x - magnet_pos.x;
+    let dz = if is_2d { 0.0 } else { pos.z - magnet_pos.z };
+    let dy = (pos.y - magnet_pos.y).max(0.02);
+
+    let r_horiz2 = dx * dx + dz * dz;
+    let env_r = (-r_horiz2 / (2.0 * 0.44 * 0.44)).exp();
+    let env_y = (-dy / 0.50).exp();
+    let env = env_r * env_y;
+
+    let k = spike_freq.clamp(6.0, 60.0);
+    let (mode, gx, gz) = if is_2d {
+        let p1 = k * dx;
+        (p1.cos(), -k * p1.sin(), 0.0)
+    } else {
+        const S60: f32 = 0.8660254;
+        let p1 = k * dx;
+        let p2 = k * (0.5 * dx + S60 * dz);
+        let p3 = k * (-0.5 * dx + S60 * dz);
+        let m = (p1.cos() + p2.cos() + p3.cos()) / 3.0;
+        let grad_x = -k * (p1.sin() + 0.5 * p2.sin() - 0.5 * p3.sin()) / 3.0;
+        let grad_z = -k * (S60 * p2.sin() + S60 * p3.sin()) / 3.0;
+        (m, grad_x, grad_z)
+    };
+
+    // Narrow crest acceptance with height so spikes taper smoothly into conical Rosensweig peaks.
+    let h_frac = ((dy - 0.06) / 0.42).clamp(0.0, 1.0);
+    let thresh = 0.05 + 0.72 * h_frac;
+    let cone_crest = ((mode - thresh) / (1.0 - thresh).max(0.1)).clamp(0.0, 1.0);
+    let base_crest = ((mode - 0.05) / 0.95).clamp(0.0, 1.0);
+    let height_taper = (1.0 - dy / 0.52).clamp(-0.25, 1.0);
+
+    let f_lift_y = effective_strength * env * (cone_crest * cone_crest) * height_taper * 1.55;
+    let valley = (-mode).max(0.0);
+    let f_valley_y = -effective_strength * env * (0.22 + 0.65 * valley);
+
+    let pinch_scale = effective_strength * env * (0.35 + 0.85 * base_crest) * (0.95 / k);
+    let mut fx = gx * pinch_scale;
+    let mut fz = gz * pinch_scale;
+
+    // Gentle Kelvin dipole centering draws outer puddle into a cohesive dome over the pole.
+    let r_hor = (r_horiz2 + 0.02).sqrt();
+    let inward = effective_strength
+        * 0.42
+        * (-r_horiz2 / (2.0 * 0.65 * 0.65)).exp()
+        * (-dy / 0.55).exp();
+    fx += (-dx / r_hor) * inward;
+    if !is_2d {
+        fz += (-dz / r_hor) * inward;
+    }
+
+    let f = Vec3::new(fx, f_lift_y + f_valley_y, if is_2d { 0.0 } else { fz });
+    f.clamp_length_max(85.0)
 }
 
 #[derive(Clone, Debug)]
@@ -416,6 +510,10 @@ pub struct SolverConfig {
     pub max_velocity: f32,
     pub wave_amplitude: f32,      // Wave-maker paddle amplitude in meters (0.0 = off)
     pub wave_frequency: f32,      // Wave-maker frequency in Hz
+    pub magnetic_strength: f32,   // Ferrofluid magnetic field strength (0.0 = off)
+    pub magnet_pos: Vec3,         // World-space dipole pole position (typically beneath floor)
+    pub magnetic_spike_freq: f32, // Rosensweig spike wavenumber k (rad/m)
+    pub magnetic_pulse_hz: f32,   // Optional AC field modulation frequency in Hz (0.0 = steady DC)
 }
 
 impl Default for SolverConfig {
@@ -443,6 +541,10 @@ impl Default for SolverConfig {
             max_velocity: 12.0,
             wave_amplitude: 0.0,
             wave_frequency: 0.85,
+            magnetic_strength: 0.0,
+            magnet_pos: Vec3::new(0.0, -0.04, 0.0),
+            magnetic_spike_freq: 26.0,
+            magnetic_pulse_hz: 0.0,
         }
     }
 }
@@ -696,6 +798,22 @@ impl SphSolver {
             0.0
         };
         let wave_zone_w = ((bounds.max.x - bounds.min.x) * 0.45).max(0.1);
+        let mag_strength_eff = if self.config.magnetic_strength > 1e-4 {
+            let pulse = if self.config.magnetic_pulse_hz > 1e-4 {
+                1.0 + 0.35
+                    * (std::f32::consts::TAU
+                        * self.config.magnetic_pulse_hz.clamp(0.0, 8.0)
+                        * self.sim_time)
+                        .sin()
+            } else {
+                1.0
+            };
+            (self.config.magnetic_strength * pulse).max(0.0)
+        } else {
+            0.0
+        };
+        let magnet_pos = self.config.magnet_pos;
+        let mag_spike_freq = self.config.magnetic_spike_freq;
 
         // Precompute planar mouse hit in 2D mode
         let mouse_hit_2d = if is_2d && mouse_mode != 0 {
@@ -748,7 +866,15 @@ impl SphSolver {
                 f_wave.x = wave_accel_x * paddle_w;
             }
 
-            let accel = gravity + f_user + f_wave;
+            let f_mag = compute_ferrofluid_accel(
+                p.position,
+                magnet_pos,
+                mag_strength_eff,
+                mag_spike_freq,
+                is_2d,
+            );
+
+            let accel = gravity + f_user + f_wave + f_mag;
             p.velocity += accel * dt;
 
             let mut pred = p.position + p.velocity * dt;
@@ -1271,5 +1397,57 @@ impl SphSolver {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod ferrofluid_tests {
+    use super::*;
+
+    #[test]
+    fn test_ferrofluid_zero_strength_is_noop() {
+        let f = compute_ferrofluid_accel(
+            Vec3::new(0.1, 0.15, -0.08),
+            Vec3::new(0.0, -0.04, 0.0),
+            0.0,
+            26.0,
+            false,
+        );
+        assert_eq!(f, Vec3::ZERO);
+    }
+
+    #[test]
+    fn test_ferrofluid_crest_lifts_and_flank_pinches_inward() {
+        let magnet = Vec3::new(0.0, -0.04, 0.0);
+        let at_center_crest =
+            compute_ferrofluid_accel(Vec3::new(0.0, 0.12, 0.0), magnet, 28.0, 26.0, false);
+        assert!(
+            at_center_crest.y > 9.81,
+            "central Rosensweig crest should overcome gravity, got {}",
+            at_center_crest.y
+        );
+
+        // Halfway down a spike flank: lateral pinch + Kelvin centering should pull back toward x=0
+        let flank =
+            compute_ferrofluid_accel(Vec3::new(0.05, 0.12, 0.0), magnet, 28.0, 26.0, false);
+        assert!(
+            flank.x < 0.0,
+            "spike flank should experience inward lateral pinch, got {}",
+            flank.x
+        );
+        assert!(flank.length() <= 85.001);
+    }
+
+    #[test]
+    fn test_ferrofluid_2d_zero_z_and_finite() {
+        let f = compute_ferrofluid_accel(
+            Vec3::new(0.12, 0.14, 0.0),
+            Vec3::new(0.0, -0.04, 0.0),
+            30.0,
+            26.0,
+            true,
+        );
+        assert_eq!(f.z, 0.0);
+        assert!(f.is_finite());
     }
 }
